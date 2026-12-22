@@ -33,12 +33,14 @@ the stock firmware. (The perigee is the point of an orbit closest to Earth.)
 | Stop / start NETGEAR Armor | `tools/router/orbi-armor.sh`, `skin/orbi-ctl.sh` | In use on the router |
 | Quick guest / IoT switch and rename | `skin/page-ADVANCED_home2.html` | Installed; no real change applied yet |
 | Read-only reports: WiFi, performance, exposure, processes | `tools/router/orbi-*-{survey,check,exposure,inventory}.sh` | Run on the router |
-| Unpack / rebuild firmware, add SSH | `tools/*.py`, `tools/wsl-*.sh`, `overlay-ssh/` | The SSH image boots on the router |
+| Unpack / rebuild firmware, add SSH | `build.cmd`, `tools/*.py`, `tools/wsl-*.sh`, `overlay-ssh/` | The SSH image boots on the router |
 | Boot-time WiFi / mesh tuning hooks | `overlay/` | Experimental, never run on hardware |
 
 ## Getting started
 
-1. [Build the stock + SSH image and flash it](docs/install.md#1-build-the-stock--ssh-image)
+1. [Build the stock + SSH image and flash it](docs/install.md#1-build-the-stock--ssh-image).
+   On Windows, put the stock firmware next to `build.cmd` and double-click it: it checks your
+   PC, lists what is missing, installs it after you agree, then builds.
 2. [Install the add-ons over SSH](docs/install.md#4-install-the-add-ons)
 
 Everything can be tried from `/tmp` first; a reboot then undoes it. See

@@ -51,5 +51,19 @@ diff -r -q --no-dereference "$NATIVE/stock" "$NATIVE/new" > "$NATIVE/content.dif
 echo "   differences: $(wc -l < "$NATIVE/content.diff")"
 sed -n '1,60p' "$NATIVE/content.diff"
 
+# ORBI_STRICT=1: fail unless the new image is stock plus exactly the entries of the
+# overlay's manifest (used by build.ps1).
+rc=0
+if [ "${ORBI_STRICT:-0}" = 1 ]; then
+    awk -F'\t' 'NR > 1 && $1 != "" { print $1 }' "${ORBI_OVERLAY:-$PROJ/overlay-ssh}/overlay.manifest.tsv" | sort > "$NATIVE/want"
+    sed -n 's/^> [^ ]* [^ ]* *[^ ]* squashfs-root\([^ ]*\).*/\1/p' "$NATIVE/lst.diff" | sort > "$NATIVE/got"
+    if [ "$(wc -l < "$NATIVE/stock.lst")" -lt 7000 ]; then echo "STRICT: the stock image could not be read"; rc=1; fi
+    if grep -q '^<' "$NATIVE/lst.diff"; then echo "STRICT: a stock entry is missing or changed"; rc=1; fi
+    if ! cmp -s "$NATIVE/want" "$NATIVE/got"; then echo "STRICT: added entries are not those of the overlay"; diff "$NATIVE/want" "$NATIVE/got" || true; rc=1; fi
+    if [ ! -d "$NATIVE/new/etc" ] || grep -v "^Only in $NATIVE/new" "$NATIVE/content.diff" | grep -q .; then echo "STRICT: file contents differ from stock"; rc=1; fi
+    [ "$rc" = 0 ] && echo "STRICT OK: stock plus $(wc -l < "$NATIVE/want") overlay entries"
+fi
+
 rm -rf "$NATIVE"
 echo "== verify done =="
+exit "$rc"

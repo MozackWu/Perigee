@@ -8,6 +8,7 @@ English | [繁體中文](development.zh-TW.md)
 |---|---|
 | `skin/` | CSS, page additions, and the scripts that apply them |
 | `tools/router/` | Scripts that run on the router (BusyBox `sh`, some Lua) |
+| `build.cmd`, `build.ps1` | One-click Windows build (keep `build.ps1` UTF-8 with BOM) |
 | `tools/*.py` | Unpack, rebuild and check firmware; build the UI pack |
 | `tools/wsl-test-*.sh`, `tools/test-*.js` | Tests that run on a PC with stand-in tools |
 | `overlay-ssh/`, `overlay/` | Files added to a firmware image |

@@ -30,12 +30,14 @@ IoT 隔離,以及在你自己下載的原廠韌體中加入「只接受金鑰登
 | 停用/啟用 NETGEAR Armor | `tools/router/orbi-armor.sh`、`skin/orbi-ctl.sh` | 實機使用中 |
 | 訪客/IoT 網路快速開關與改名 | `skin/page-ADVANCED_home2.html` | 已安裝,尚未實際套用過變更 |
 | 唯讀報告:WiFi、效能、對外暴露、執行程式 | `tools/router/orbi-*-{survey,check,exposure,inventory}.sh` | 已在實機執行 |
-| 韌體解包、重新打包、加入 SSH | `tools/*.py`、`tools/wsl-*.sh`、`overlay-ssh/` | SSH 版映像檔可在實機開機 |
+| 韌體解包、重新打包、加入 SSH | `build.cmd`、`tools/*.py`、`tools/wsl-*.sh`、`overlay-ssh/` | SSH 版映像檔可在實機開機 |
 | 開機時套用 WiFi/mesh 調校 | `overlay/` | 實驗性,從未在實機執行 |
 
 ## 開始使用
 
-1. [建置「原廠 + SSH」映像檔並刷入](docs/install.zh-TW.md#1-建置原廠--ssh映像檔)
+1. [建置「原廠 + SSH」映像檔並刷入](docs/install.zh-TW.md#1-建置原廠--ssh映像檔)。
+   Windows 使用者把原廠韌體放到 `build.cmd` 旁邊,雙擊它即可:它會檢查環境、列出缺少的套件,
+   經你同意後安裝,全部齊全才開始打包。
 2. [透過 SSH 安裝擴充功能](docs/install.zh-TW.md#4-安裝擴充功能)
 
 所有功能都可以先在 `/tmp` 試用,重開機就會還原。各功能的做法與限制請看

@@ -8,6 +8,7 @@
 |---|---|
 | `skin/` | CSS、頁面附加內容,以及套用它們的腳本 |
 | `tools/router/` | 在路由器上執行的腳本(BusyBox `sh`,部分使用 Lua) |
+| `build.cmd`、`build.ps1` | Windows 一鍵打包(`build.ps1` 請維持 UTF-8 含 BOM) |
 | `tools/*.py` | 韌體解包、重建與檢查;打包介面 |
 | `tools/wsl-test-*.sh`、`tools/test-*.js` | 在電腦上以替身工具執行的測試 |
 | `overlay-ssh/`、`overlay/` | 要加入韌體映像檔的檔案 |

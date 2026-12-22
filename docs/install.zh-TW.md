@@ -5,11 +5,45 @@
 **只適用 RBE971 路由器**,韌體 V12.1.11.24_5.4.17。絕對不要把映像檔上傳到衛星。開始前請先看
 [README 的注意事項](../README.zh-TW.md#使用前請先看)。
 
-你需要 Windows 加上 WSL(Ubuntu),或一台 Linux 電腦;另需 Python 3 與 `squashfs-tools`
+## 1. 建置「原廠 + SSH」映像檔
+
+### Windows:一鍵打包
+
+1. 下載本儲存庫(Code > Download ZIP)並解壓縮。
+2. 從 NETGEAR 支援網站下載韌體 V12.1.11.24,解壓縮後把 `RBE971-V12.1.11.24_5.4.17.chk` 放到
+   `build.cmd` 所在的資料夾。
+3. 雙擊 **`build.cmd`**。
+
+它會先檢查電腦環境,列出缺少的項目。**在你輸入 `Y` 之前不會安裝任何東西。** 安裝後會再檢查一次,
+全部齊全才開始打包。
+
+| 需要的項目 | 缺少時的處理方式 |
+|---|---|
+| Windows 10 2004 以上、64 位元;可用空間 2 GB | 需自行準備 |
+| 原廠韌體檔(以 SHA-256 核對) | 需自行下載 |
+| Python 3.9 以上 | 用 `winget` 安裝,只裝給目前使用者 |
+| OpenSSH 用戶端 | 安裝 Windows 內建功能,需要系統管理員同意 |
+| WSL 與 Ubuntu | 執行 `wsl --install -d Ubuntu`,需要系統管理員同意 |
+| Ubuntu 裡的 squashfs-tools | 執行 `sudo apt-get install`,會要求輸入 Ubuntu 密碼 |
+
+如果剛裝好 WSL,Windows 可能需要重新開機。接著從開始功能表打開一次 Ubuntu、建立帳號,再執行一次
+`build.cmd`。
+
+如果 `%USERPROFILE%\.ssh\orbi_ed25519` 還沒有 SSH 金鑰,它會建立一把。打包後會和原廠逐檔比對,全部
+檢查通過才會產生 `build-out\RBE971-STOCKSSH-V12.1.11.24.chk`。整個過程不會動到路由器。這個檔案
+含有你的公鑰與 NETGEAR 韌體,請不要分享。接著請看[刷入](#2-刷入)。
+
+只想檢查環境、不安裝也不打包,請在 PowerShell 執行:
+
+```powershell
+.\build.cmd -CheckOnly
+```
+
+### 手動操作,或使用 Linux
+
+你需要 Windows 加上 WSL(Ubuntu),或一台 Linux 電腦;另需 Python 3.9 以上與 `squashfs-tools`
 (`sudo apt install squashfs-tools`)。在 Linux 上,所有指令都在同一個 shell 執行,並改用
 `python3`。
-
-## 1. 建置「原廠 + SSH」映像檔
 
 從 NETGEAR 支援網站下載韌體,把 `RBE971-V12.1.11.24_5.4.17.chk` 放到本儲存庫的根目錄。
 
@@ -40,10 +74,10 @@ ORBI_IMG=$PWD/build-out/rootfs-stockssh-v12.sqfs bash tools/wsl-verify-image.sh
 ```powershell
 python -I tools/pad_rootfs.py build-out/rootfs-stockssh-v12.sqfs build-out/rootfs-stockssh-v12.img
 python -I tools/repack.py RBE971-V12.1.11.24_5.4.17.chk build-out/RBE971-STOCKSSH-v12.1.11.24.chk rootfs=build-out/rootfs-stockssh-v12.img
-python -I tools/chk_fit.py build-out/RBE971-STOCKSSH-v12.1.11.24.chk
+python -I tools/check_image.py RBE971-V12.1.11.24_5.4.17.chk build-out/RBE971-STOCKSSH-v12.1.11.24.chk
 ```
 
-每個映像都必須顯示 `crc OK`。只要有任何不同,就不要繼續。
+最後一行必須以 `OK` 開頭。只要有任何檢查失敗,就不要繼續。
 
 ## 2. 刷入
 
