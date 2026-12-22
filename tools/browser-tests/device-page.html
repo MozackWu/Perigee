@@ -1,0 +1,21 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>attached-devices page checks</title>
+<style>body{font:13px/1.5 Consolas,monospace;margin:12px}pre{white-space:pre-wrap}iframe{width:1250px;height:780px;border:1px solid #ccc}</style>
+</head>
+<body>
+<!-- Checks for skin/page-DEV_device2.html, run against the real stock page and its
+     own scripts (tools/skin_preview.py DEV_device2.htm ... - -scripts), served by
+     tools/skin_preview_server.py with made-up devices. Open
+       http://localhost:8766/__tests/device-page.html             the checks
+       http://localhost:8766/__tests/device-page.html?variants=1  the checks, then every
+                                                                  deliberate fault: each must
+                                                                  make at least one check fail
+     The result is on the page and in window.__results. -->
+<pre id="out">running...</pre>
+<iframe id="f"></iframe>
+<script src="device-page.js"></script>
+</body>
+</html>

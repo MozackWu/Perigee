@@ -1,0 +1,123 @@
+#!/bin/sh
+# orbi-rf-apply - shared "override" engine for Orbi RBE971 tuning.
+#
+# Reads every /etc/orbi-*.conf (RF, mesh, ...) and RE-ASSERTS the chosen knobs
+# AFTER the stock boot path has configured things, so our values win. Safe:
+#   * every override is OPT-IN (the shipped confs have them all commented out)
+#   * waits for the radios to come up before touching them
+#   * logs every action to syslog (tag: orbi-tune) and NEVER fails the boot
+#
+# Directives (whitespace separated, '#' = comment):
+#   cfg80211 <iface|all> <cmd> <val>  live QCA radio knob; `all` = every WiFi VAP
+#   iw       <args...>                raw iw, e.g. iw dev ath0 set txpower fixed 2000
+#   nvram    <key> <val>              NETGEAR NVRAM
+#   uci      <path> <val>             OpenWrt UCI (repacd mesh knobs, etc.)
+#   reload                            run `wifi reload` once at the end
+#   restart  <svc>                    restart an init service once at the end
+#                                     (whitelisted: repacd ezmesh)
+#
+# Test a change live:  /usr/sbin/orbi-rf-apply
+CONFS="/etc/orbi-rf.conf /etc/orbi-mesh.conf"
+TAG=orbi-tune
+WAIT=120                 # seconds to wait for radios before cfg80211 knobs
+RESTART_OK="repacd ezmesh"
+
+log() { logger -t "$TAG" "$*"; echo "$TAG: $*" > /dev/console 2>/dev/null; }
+
+wait_iface() {
+    i=0
+    while [ $i -lt "$WAIT" ]; do
+        [ -d "/sys/class/net/$1" ] && return 0
+        i=$((i + 1)); sleep 1
+    done
+    return 1
+}
+
+wait_wifi() {
+    i=0
+    while [ $i -lt "$WAIT" ]; do
+        for d in /sys/class/net/*/phy80211; do
+            [ -e "$d" ] && return 0
+        done
+        i=$((i + 1)); sleep 1
+    done
+    return 1
+}
+
+nvram_dirty=0; uci_dirty=0; want_reload=0; restart_q=""
+
+queue_restart() {
+    case " $RESTART_OK " in
+        *" $1 "*) case " $restart_q " in *" $1 "*) : ;; *) restart_q="$restart_q $1" ;; esac ;;
+        *) log "restart '$1' not whitelisted, skipped" ;;
+    esac
+}
+
+apply_conf() {
+    # shellcheck disable=SC2034
+    while read -r kind a b c rest; do
+        case "$kind" in
+            ""|\#*) continue ;;
+            cfg80211)
+                if [ "$a" = "all" ]; then
+                    wait_wifi
+                    for d in /sys/class/net/*/phy80211; do
+                        [ -e "$d" ] || continue
+                        vap=$(basename "$(dirname "$d")")
+                        if cfg80211tool "$vap" "$b" "$c" >/dev/null 2>&1; then
+                            log "cfg80211tool $vap $b $c  -> ok"
+                        else
+                            log "cfg80211tool $vap $b $c  -> FAILED"
+                        fi
+                    done
+                elif wait_iface "$a"; then
+                    if cfg80211tool "$a" "$b" "$c" >/dev/null 2>&1; then
+                        log "cfg80211tool $a $b $c  -> ok"
+                    else
+                        log "cfg80211tool $a $b $c  -> FAILED (check iface/cmd)"
+                    fi
+                else
+                    log "cfg80211 $a: iface never appeared after ${WAIT}s, skipped"
+                fi
+                ;;
+            nvram)
+                if nvram set "$a=$b" >/dev/null 2>&1; then
+                    log "nvram set $a=$b"; nvram_dirty=1
+                else
+                    log "nvram set $a=$b -> FAILED"
+                fi
+                ;;
+            uci)
+                if uci set "$a=$b" >/dev/null 2>&1; then
+                    log "uci set $a=$b"; uci_dirty=1
+                else
+                    log "uci set $a=$b -> FAILED (check path)"
+                fi
+                ;;
+            iw)
+                if iw $a $b $c $rest >/dev/null 2>&1; then
+                    log "iw $a $b $c $rest -> ok"
+                else
+                    log "iw $a $b $c $rest -> FAILED"
+                fi
+                ;;
+            reload) want_reload=1 ;;
+            restart) queue_restart "$a" ;;
+            *) log "unknown directive '$kind', skipped" ;;
+        esac
+    done < "$1"
+}
+
+for CONF in $CONFS; do
+    [ -f "$CONF" ] && apply_conf "$CONF"
+done
+
+[ "$nvram_dirty" = 1 ] && { nvram commit >/dev/null 2>&1 && log "nvram committed"; }
+[ "$uci_dirty" = 1 ]   && { uci commit   >/dev/null 2>&1 && log "uci committed"; }
+[ "$want_reload" = 1 ] && { log "requesting wifi reload"; wifi reload >/dev/null 2>&1 & }
+for svc in $restart_q; do
+    log "restarting $svc"; /etc/init.d/"$svc" restart >/dev/null 2>&1 &
+done
+
+log "done"
+exit 0

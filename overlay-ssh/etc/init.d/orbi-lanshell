@@ -1,0 +1,20 @@
+#!/bin/sh /etc/rc.common
+# Start the LAN-only, key-only SSH supervisor at the very end of boot.
+# It backgrounds itself, so it can never hold up the rest of boot.
+START=99
+STOP=10
+
+boot() {
+    start
+}
+
+start() {
+    [ -x /usr/sbin/orbi-lanshell ] && /usr/sbin/orbi-lanshell >/dev/null 2>&1 </dev/null &
+}
+
+stop() {
+    for f in /var/run/orbi-lanshell.loop.pid /var/run/orbi-lanshell.pid; do
+        [ -s "$f" ] && kill "$(cat "$f")" 2>/dev/null
+        rm -f "$f"
+    done
+}

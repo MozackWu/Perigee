@@ -1,0 +1,291 @@
+<script type="application/json" id="orbi-traffic-data">{}</script>
+<script>
+/* orbi-skin: traffic page (traffic_meter.htm).
+   Puts the per-device usage that orbi-traffic.sh collects on top of the stock
+   traffic meter, which stays below as it is. The numbers are in the line
+   above this script: the collector rewrites that line about once a minute in
+   the RAM copy of this page, which the web server hands out after the login
+   only. This script asks for nothing and sets no timer; "refresh" loads the
+   page again. It never writes text it has read as markup.
+   Texts are zh-TW, written as \u escapes so this file stays ASCII. */
+(function () {
+  var T = {
+    title: '\u5404\u88dd\u7f6e\u6d41\u91cf',
+    none: '\u6d41\u91cf\u6536\u96c6\u7a0b\u5f0f\u9084\u6c92\u6709\u8cc7\u6599\u3002\u5b83\u555f\u52d5\u5f8c\u7d04\u4e00\u5206\u9418\u5167\u6703\u51fa\u73fe\u5728\u9019\u88e1\u3002',
+    asof: '\u8cc7\u6599\u6642\u9593 ', stale: '\u8cc7\u6599\u5df2\u8d85\u904e 5 \u5206\u9418\u6c92\u6709\u66f4\u65b0\uff0c\u6536\u96c6\u7a0b\u5f0f\u53ef\u80fd\u6c92\u6709\u5728\u57f7\u884c',
+    refresh: '\u91cd\u65b0\u6574\u7406', since: '\u7d00\u9304\u81ea ', sinceEnd: ' \u8d77',
+    pHour: '\u9019\u5c0f\u6642', pToday: '\u4eca\u5929', pYday: '\u6628\u5929', pWeek: '\u8fd1 7 \u5929', pMonth: '\u672c\u6708', pLast: '\u4e0a\u500b\u6708',
+    down: '\u4e0b\u8f09', up: '\u4e0a\u50b3', devs: '\u6709\u6d41\u91cf\u7684\u88dd\u7f6e', warn: '\u9700\u8981\u7559\u610f',
+    cDev: '\u88dd\u7f6e', cDown: '\u4e0b\u8f09', cUp: '\u4e0a\u50b3', cShare: '\u4f54\u6bd4', cNow: '\u76ee\u524d\u901f\u7387', cConn: '\u9023\u7dda\u6b21\u6578', cHosts: '\u5916\u90e8\u4f4d\u5740', cFlag: '\u72c0\u614b',
+    router: '\u8def\u7531\u5668\u672c\u8eab', unknown: '\u7121\u6cd5\u8fa8\u8b58\u7684\u88dd\u7f6e', noname: '\u672a\u547d\u540d\u88dd\u7f6e',
+    nAll: '\u5168\u90e8', nMain: '\u4e3b\u7db2\u8def', nIot: 'IoT', nGuest: '\u8a2a\u5ba2', nOther: '\u5176\u4ed6', wired: '\u6709\u7dda', away: '\u76ee\u524d\u4e0d\u5728\u7dda\u4e0a',
+    ok: '\u6b63\u5e38', empty: '\u9019\u6bb5\u671f\u9593\u6c92\u6709\u6d41\u91cf\u7d00\u9304',
+    h24: '\u6700\u8fd1 24 \u5c0f\u6642\uff08\u6bcf\u5c0f\u6642\uff09', d14: '\u6700\u8fd1 14 \u5929\uff08\u6bcf\u65e5\uff09',
+    local: '\u5bb6\u4e2d\u5167\u90e8\u6d41\u91cf', first: '\u7b2c\u4e00\u6b21\u8a08\u5230', last: '\u6700\u5f8c\u4e00\u6b21\u8a08\u5230', addr: '\u4f4d\u5740',
+    fRisk: '\u9023\u5230\u60e1\u610f\u7a0b\u5f0f\u5e38\u7528\u7684\u9023\u63a5\u57e0', fIn: '\u6709\u5916\u90e8\u9023\u5165', fHosts: '\u4e00\u5c0f\u6642\u5167\u9023\u5230 %n \u500b\u4e0d\u540c\u4f4d\u5740',
+    fConn: '\u4e00\u5c0f\u6642\u5167\u958b\u4e86 %n \u6b21\u9023\u7dda', fUp: '\u4e00\u5c0f\u6642\u5167\u4e0a\u50b3 %n\uff0c\u9060\u591a\u65bc\u4e0b\u8f09\uff08\u53ef\u80fd\u662f\u5099\u4efd\u6216\u76f8\u7247\u540c\u6b65\uff09',
+    port: '\u9023\u63a5\u57e0 ', times: ' \u6b21', at: '\uff08%h \u6642\uff09',
+    cover: '\u5404\u88dd\u7f6e\u52a0\u7e3d\u8207\u7db2\u969b\u7db2\u8def\u57e0\u8a08\u6578\u76f8\u7b26 %p%\uff08\u9019\u5c0f\u6642\uff09',
+    note1: '\u300c\u9023\u7dda\u6b21\u6578\u300d\u662f\u671f\u9593\u5167\u5c0d\u5916\u958b\u555f\u7684\u9023\u7dda\u6578\uff1b\u300c\u5916\u90e8\u4f4d\u5740\u300d\u662f\u55ae\u4e00\u5c0f\u6642\u5167\u9023\u5230\u7684\u4e0d\u540c\u4f4d\u5740\u6578\u7684\u6700\u5927\u503c\u3002\u4e0d\u8a18\u9304\u9023\u5230\u54ea\u500b\u4f4d\u5740\u3002',
+    note2: '\u300c\u9700\u8981\u7559\u610f\u300d\u770b\u7684\u662f\u6700\u8fd1 24 \u5c0f\u6642\uff0c\u53ea\u662f\u63d0\u9192\uff0c\u4e0d\u6703\u81ea\u52d5\u5c01\u9396\u4efb\u4f55\u88dd\u7f6e\u3002',
+    stock: '\u539f\u5ee0\u6d41\u91cf\u8a08\uff08\u6574\u53f0\u8def\u7531\u5668\u7684\u7e3d\u91cf\u8207\u6bcf\u6708\u4e0a\u9650\uff09'
+  };
+  var doc = document;
+  function el(tag, cls, text) {
+    var e = doc.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.appendChild(doc.createTextNode(text));
+    return e;
+  }
+  function hb(x) {
+    if (x >= 1073741824) return (x / 1073741824).toFixed(2) + ' GB';
+    if (x >= 1048576) return (x / 1048576).toFixed(1) + ' MB';
+    if (x >= 1024) return Math.round(x / 1024) + ' KB';
+    return Math.round(x) + ' B';
+  }
+  function rate(bytes, secs) {
+    var m = bytes * 8 / (secs || 5) / 1000000;
+    return m >= 0.05 ? m.toFixed(1) + ' Mbps' : (bytes > 0 ? '< 0.1 Mbps' : '\u2014');
+  }
+  function p2(n) { return (n < 10 ? '0' : '') + n; }
+  function clock(t) { var d = new Date(t * 1000); return p2(d.getHours()) + ':' + p2(d.getMinutes()) + ':' + p2(d.getSeconds()); }
+  function dayAdd(key, n) {           /* YYYYMMDD plus n days */
+    var d = new Date(+key.substr(0, 4), +key.substr(4, 2) - 1, +key.substr(6, 2) + n, 12);
+    return '' + d.getFullYear() + p2(d.getMonth() + 1) + p2(d.getDate());
+  }
+  function hourAdd(key, n) {          /* YYYYMMDDHH plus n hours */
+    var d = new Date(+key.substr(0, 4), +key.substr(4, 2) - 1, +key.substr(6, 2), +key.substr(8, 2) + n, 30);
+    return '' + d.getFullYear() + p2(d.getMonth() + 1) + p2(d.getDate()) + p2(d.getHours());
+  }
+
+  function start() {
+    var src = doc.getElementById('orbi-traffic-data'), D = null;
+    try { D = JSON.parse(src.textContent || '{}'); } catch (e) { D = null; }
+    /* inside the stock page's own scrolling area, above its first table */
+    var main = doc.getElementById('main');
+    if (!main || !doc.getElementById('target')) return;
+    doc.documentElement.className += ' os-tm-js';
+    var box = el('div', 'os-tm'), sep = el('div', 'os-tm-stock', T.stock);
+    main.insertBefore(sep, main.firstChild);
+    main.insertBefore(box, sep);
+
+    var head = el('div', 'os-tm-head');
+    head.appendChild(el('div', 'os-tm-title', T.title));
+    var meta = el('div', 'os-tm-meta'); head.appendChild(meta);
+    var rb = el('button', 'os-tm-btn', T.refresh); rb.type = 'button';
+    rb.onclick = function () { window.location.reload(); };
+    head.appendChild(rb);
+    box.appendChild(head);
+    if (!D || D.v !== 1 || !D.hour || !/^\d{10}$/.test(D.hour) || !D.cur) { box.appendChild(el('div', 'os-tm-empty', T.none)); return; }
+
+    var today = D.hour.substr(0, 8), yday = dayAdd(today, -1), month = today.substr(0, 6);
+    var lm = dayAdd(month + '01', -1).substr(0, 6);
+    var week = {}; for (var i = 1; i <= 6; i++) week[dayAdd(today, -i)] = 1;
+    var nowS = new Date().getTime() / 1000;
+    meta.appendChild(el('span', null, T.asof + clock(D.t)));
+    if (D.since) meta.appendChild(el('span', 'os-tm-dim', T.since + D.since.substr(0, 4) + '/' + D.since.substr(4, 2) + '/' + D.since.substr(6, 2) + T.sinceEnd));
+    if (nowS - D.t > 300) box.appendChild(el('div', 'os-tm-stale', T.stale));
+
+    /* ---- sums per period and device ---- */
+    function blank() { return { u: 0, d: 0, l: 0, nc: 0, h: 0, r: 0, i: 0 }; }
+    var P = { hour: {}, today: {}, yday: {}, week: {}, month: {}, last: {} };
+    function add(p, m, u, d, l, nc, h, r, i) {
+      var o = P[p][m] || (P[p][m] = blank());
+      o.u += u; o.d += d; o.l += l; o.nc += nc; if (h > o.h) o.h = h; o.r += r; o.i += i;
+    }
+    var H = {}, DY = {}, hadDay = {};
+    var k, r, m;
+    for (k = 0; k < D.cur.length; k++) {
+      r = D.cur[k]; m = r[0];
+      add('hour', m, r[1], r[2], r[3], r[4], r[5], r[6], r[7]);
+      add('today', m, r[1], r[2], r[3], r[4], r[5], r[6], r[7]); add('week', m, r[1], r[2], r[3], r[4], r[5], r[6], r[7]); add('month', m, r[1], r[2], r[3], r[4], r[5], r[6], r[7]);
+      (H[m] || (H[m] = {}))[D.hour] = { u: r[1], d: r[2], nc: r[4], h: r[5], r: r[6], i: r[7], rl: r[8], il: r[9] };
+    }
+    for (k = 0; k < (D.days || []).length; k++) {
+      r = D.days[k]; m = r[1]; hadDay[r[0]] = 1;
+      if (r[0] === yday) add('yday', m, r[2], r[3], r[4], r[5], r[6], r[7], r[8]);
+      if (week[r[0]]) add('week', m, r[2], r[3], r[4], r[5], r[6], r[7], r[8]);
+      if (r[0].substr(0, 6) === month) add('month', m, r[2], r[3], r[4], r[5], r[6], r[7], r[8]);
+      if (r[0].substr(0, 6) === lm) add('last', m, r[2], r[3], r[4], r[5], r[6], r[7], r[8]);
+      (DY[m] || (DY[m] = {}))[r[0]] = { u: r[2], d: r[3] };
+    }
+    for (k = 0; k < (D.hours || []).length; k++) {
+      r = D.hours[k]; m = r[1];
+      var dk = r[0].substr(0, 8);
+      if (dk === today) { add('today', m, r[2], r[3], r[4], r[5], r[6], r[7], r[8]); add('week', m, r[2], r[3], r[4], r[5], r[6], r[7], r[8]); add('month', m, r[2], r[3], r[4], r[5], r[6], r[7], r[8]); }
+      else if (!hadDay[dk]) {          /* a day that is over but not summed up yet */
+        if (dk === yday) add('yday', m, r[2], r[3], r[4], r[5], r[6], r[7], r[8]);
+        if (week[dk]) add('week', m, r[2], r[3], r[4], r[5], r[6], r[7], r[8]);
+        if (dk.substr(0, 6) === month) add('month', m, r[2], r[3], r[4], r[5], r[6], r[7], r[8]);
+        if (dk.substr(0, 6) === lm) add('last', m, r[2], r[3], r[4], r[5], r[6], r[7], r[8]);
+      }
+      (H[m] || (H[m] = {}))[r[0]] = { u: r[2], d: r[3], nc: r[5], h: r[6], r: r[7], i: r[8], rl: r[9], il: r[10] };
+    }
+    var live = {};
+    for (k = 0; k < (D.live || []).length; k++) live[D.live[k][0]] = D.live[k];
+    function label(m) {
+      if (m === 'router') return T.router;
+      if (m === 'unknown') return T.unknown;
+      var d = D.dev && D.dev[m];
+      return (d && d[3]) ? d[3] : T.noname;
+    }
+
+    /* ---- which network a device is on, from the firmware's connection text ---- */
+    function net(m) {
+      if (m === 'router' || m === 'unknown') return 'other';
+      var k = (D.dev && D.dev[m] && D.dev[m][4]) || '';
+      if (/iot/i.test(k)) return 'iot';
+      if (/guest/i.test(k)) return 'guest';
+      return k ? 'main' : 'other';
+    }
+    function band(m) {
+      var k = (D.dev && D.dev[m] && D.dev[m][4]) || '';
+      if (!k) return (m.indexOf(':') > 0) ? T.away : '';
+      if (/wired/i.test(k)) return T.wired;
+      var b = k.match(/[0-9.]+GHz/g);
+      return b ? 'WiFi ' + b.join(' + ') : k;
+    }
+    var NETL = { main: T.nMain, iot: T.nIot, guest: T.nGuest, other: T.nOther };
+
+    /* ---- what deserves a look, over the last 24 hours ---- */
+    var flags = {}, nflag = 0;
+    function ports(s) {
+      var a = String(s || '').split(','), o = [];
+      for (var j = 0; j < a.length; j++) { var q = /^(\d+)x(\d+)$/.exec(a[j]); if (q) o.push(T.port + q[1] + ' ' + q[2] + T.times); }
+      return o.join('\u3001');
+    }
+    for (m in H) {
+      if (m.charAt(0) === '_') continue;
+      var f = [];
+      for (i = 0; i < 24; i++) {
+        var hk = hourAdd(D.hour, -i), x = H[m][hk];
+        if (!x) continue;
+        var at = T.at.replace('%h', hk.substr(8, 2));
+        if (x.r > 0) f.push(['bad', T.fRisk + '\uff1a' + ports(x.rl) + at]);
+        if (x.i > 0 && m !== 'router') f.push(['warn', T.fIn + '\uff1a' + ports(x.il) + at]);
+        if (x.h >= 300) f.push([x.h >= 1000 ? 'bad' : 'warn', T.fHosts.replace('%n', x.h) + at]);
+        if (x.nc >= 3000) f.push(['bad', T.fConn.replace('%n', x.nc) + at]);
+        if (x.u >= 104857600 && x.u > 3 * x.d) f.push(['warn', T.fUp.replace('%n', hb(x.u)) + at]);
+      }
+      if (f.length) { flags[m] = f; nflag++; }
+    }
+
+    /* ---- tiles ---- */
+    var tiles = el('div', 'os-tm-tiles'); box.appendChild(tiles);
+    function tile(labelText, cls) { var t = el('div', 'os-tm-tile' + (cls ? ' ' + cls : '')); var v = el('div', 'os-tm-tv', ''); t.appendChild(v); t.appendChild(el('div', 'os-tm-tl', labelText)); tiles.appendChild(t); return v; }
+    var tD = tile(T.down), tU = tile(T.up), tN = tile(T.devs), tW = tile(T.warn, nflag ? 'os-tm-twarn' : '');
+    tW.textContent = String(nflag);
+
+    /* ---- period tabs and the table ---- */
+    var tabs = el('div', 'os-tm-tabs'); box.appendChild(tabs);
+    var chips = el('div', 'os-tm-nets'); box.appendChild(chips);
+    var curN = 'all', chipEl = {};
+    var wrap = el('div', 'os-tm-wrap'); box.appendChild(wrap);
+    var order = [['hour', T.pHour], ['today', T.pToday], ['yday', T.pYday], ['week', T.pWeek], ['month', T.pMonth], ['last', T.pLast]];
+    var curP = 'today', open = null, tabEl = {};
+    function bars(m, keys, get, cap) {
+      var g = el('div', 'os-tm-chart'), max = 1, vals = [], j;
+      for (j = 0; j < keys.length; j++) { var v = get(keys[j]) || { u: 0, d: 0 }; vals.push(v); if (v.d > max) max = v.d; if (v.u > max) max = v.u; }
+      for (j = 0; j < keys.length; j++) {
+        var c = el('div', 'os-tm-col'), b1 = el('div', 'os-tm-bd'), b2 = el('div', 'os-tm-bu');
+        b1.style.height = Math.round(vals[j].d / max * 100) + '%'; b2.style.height = Math.round(vals[j].u / max * 100) + '%';
+        var pr = el('div', 'os-tm-pair'); pr.appendChild(b1); pr.appendChild(b2); c.appendChild(pr);
+        c.appendChild(el('div', 'os-tm-cl', cap(keys[j])));
+        c.title = cap(keys[j]) + '  ' + T.down + ' ' + hb(vals[j].d) + ' / ' + T.up + ' ' + hb(vals[j].u);
+        g.appendChild(c);
+      }
+      return g;
+    }
+    function detail(m) {
+      var d = el('div', 'os-tm-detail'), j, keys = [];
+      var fl = flags[m];
+      if (fl) { var ul = el('div', 'os-tm-flags'); for (j = 0; j < fl.length && j < 12; j++) ul.appendChild(el('div', 'os-tm-fl os-tm-' + fl[j][0], fl[j][1])); d.appendChild(ul); }
+      d.appendChild(el('div', 'os-tm-ct', T.h24));
+      for (j = 23; j >= 0; j--) keys.push(hourAdd(D.hour, -j));
+      d.appendChild(bars(m, keys, function (kk) { return H[m] && H[m][kk]; }, function (kk) { return kk.substr(8, 2); }));
+      d.appendChild(el('div', 'os-tm-ct', T.d14));
+      keys = []; for (j = 13; j >= 0; j--) keys.push(dayAdd(today, -j));
+      d.appendChild(bars(m, keys, function (kk) { if (kk === today) return P.today[m]; var q = DY[m] && DY[m][kk]; if (q) return q; return kk === yday ? P.yday[m] : null; }, function (kk) { return kk.substr(4, 2) + '/' + kk.substr(6, 2); }));
+      var lg = el('div', 'os-tm-legend'); lg.appendChild(el('span', 'os-tm-kd', T.down)); lg.appendChild(el('span', 'os-tm-ku', T.up)); d.appendChild(lg);
+      var info = el('div', 'os-tm-info'), dv = D.dev && D.dev[m], o = P[curP][m] || blank();
+      info.appendChild(el('span', null, T.local + ' ' + hb(o.l)));
+      if (dv) {
+        info.appendChild(el('span', null, T.addr + ' ' + (dv[2] || '\u2014') + ' / ' + m));
+        info.appendChild(el('span', null, T.first + ' ' + new Date(dv[0] * 1000).toLocaleString()));
+        info.appendChild(el('span', null, T.last + ' ' + new Date(dv[1] * 1000).toLocaleString()));
+      }
+      d.appendChild(info);
+      return d;
+    }
+    function draw() {
+      var S = P[curP], list = [], td = 0, tu = 0, mm;
+      var cnt = { all: 0, main: 0, iot: 0, guest: 0, other: 0 };
+      for (mm in S) if (mm.charAt(0) !== '_') {
+        var nn = net(mm); cnt.all++; cnt[nn]++;
+        if (curN !== 'all' && curN !== nn) continue;
+        list.push(mm); td += S[mm].d; tu += S[mm].u;
+      }
+      for (var cc in chipEl) {
+        chipEl[cc].className = 'os-tm-net os-tm-n-' + cc + (cc === curN ? ' os-on' : '');
+        chipEl[cc].lastChild.textContent = String(cnt[cc]);
+        chipEl[cc].style.display = (cc === 'all' || cnt[cc] || cc === curN) ? '' : 'none';
+      }
+      list.sort(function (a, b) { return (S[b].d + S[b].u) - (S[a].d + S[a].u); });
+      var act = 0; for (var q = 0; q < list.length; q++) if (S[list[q]].d + S[list[q]].u > 0) act++;
+      tD.textContent = hb(td); tU.textContent = hb(tu); tN.textContent = String(act);
+      for (var t in tabEl) tabEl[t].className = 'os-tm-tab' + (t === curP ? ' os-on' : '');
+      while (wrap.firstChild) wrap.removeChild(wrap.firstChild);
+      if (!list.length) { wrap.appendChild(el('div', 'os-tm-empty', T.empty)); return; }
+      var tb = el('table', 'os-tm-table'), hr = el('tr'), cols = [T.cDev, T.cDown, T.cUp, T.cShare, T.cNow, T.cConn, T.cHosts, T.cFlag];
+      for (q = 0; q < cols.length; q++) hr.appendChild(el('th', q ? 'os-tm-num' : null, cols[q]));
+      tb.appendChild(hr);
+      var tot = td + tu || 1;
+      for (q = 0; q < list.length; q++) (function (mm) {
+        var o = S[mm], tr = el('tr', 'os-tm-row' + (open === mm ? ' os-open' : '')), c0 = el('td', 'os-tm-dev');
+        c0.appendChild(el('div', 'os-tm-name', label(mm)));
+        var dv = D.dev && D.dev[mm];
+        var sub = el('div', 'os-tm-sub'), nw = net(mm), bd = band(mm);
+        if (nw !== 'other') sub.appendChild(el('span', 'os-tm-tag os-tm-n-' + nw, NETL[nw]));
+        sub.appendChild(el('span', null, (bd ? bd + ' \u00b7 ' : '') + (mm.indexOf(':') > 0 ? mm.substr(mm.length - 5) : '')));
+        c0.appendChild(sub);
+        tr.appendChild(c0);
+        tr.appendChild(el('td', 'os-tm-num', hb(o.d))); tr.appendChild(el('td', 'os-tm-num', hb(o.u)));
+        var sh = el('td', 'os-tm-share'), bar = el('div', 'os-tm-bar'), fill = el('div', 'os-tm-fill');
+        fill.style.width = Math.max(1, Math.round((o.d + o.u) / tot * 100)) + '%'; bar.appendChild(fill); sh.appendChild(bar);
+        sh.appendChild(el('span', null, Math.round((o.d + o.u) / tot * 100) + '%')); tr.appendChild(sh);
+        var lv = live[mm];
+        tr.appendChild(el('td', 'os-tm-num', (lv && lv[1] + lv[2] > 0) ? '\u2193 ' + rate(lv[2], D.secs) + '  \u2191 ' + rate(lv[1], D.secs) : '\u2014'));
+        tr.appendChild(el('td', 'os-tm-num', String(o.nc))); tr.appendChild(el('td', 'os-tm-num', String(o.h)));
+        var fl = flags[mm], bad = false;
+        if (fl) for (var z = 0; z < fl.length; z++) if (fl[z][0] === 'bad') bad = true;
+        tr.appendChild(el('td', 'os-tm-num')).appendChild(el('span', 'os-tm-chip ' + (fl ? (bad ? 'os-tm-bad' : 'os-tm-warn') : 'os-tm-ok'), fl ? T.warn : T.ok));
+        tr.onclick = function () { open = (open === mm) ? null : mm; draw(); };
+        tb.appendChild(tr);
+        if (open === mm) { var dr = el('tr', 'os-tm-drow'), dc = el('td'); dc.colSpan = cols.length; dc.appendChild(detail(mm)); dr.appendChild(dc); tb.appendChild(dr); }
+      })(list[q]);
+      wrap.appendChild(tb);
+    }
+    var nets = ['all', 'main', 'iot', 'guest', 'other'];
+    for (i = 0; i < nets.length; i++) (function (n) {
+      var b = el('button', 'os-tm-net', n === 'all' ? T.nAll : NETL[n]); b.type = 'button';
+      b.appendChild(el('span', 'os-tm-cnt', '0'));
+      b.onclick = function () { curN = n; open = null; draw(); };
+      chipEl[n] = b; chips.appendChild(b);
+    })(nets[i]);
+    for (i = 0; i < order.length; i++) (function (o) {
+      var b = el('button', 'os-tm-tab', o[1]); b.type = 'button';
+      b.onclick = function () { curP = o[0]; draw(); };
+      tabEl[o[0]] = b; tabs.appendChild(b);
+    })(order[i]);
+    draw();
+
+    var foot = el('div', 'os-tm-foot');
+    var pt = P.hour._port, hd = 0, hu = 0;
+    for (m in P.hour) if (m.charAt(0) !== '_') { hd += P.hour[m].d; hu += P.hour[m].u; }
+    if (pt && pt.d + pt.u > 0) foot.appendChild(el('div', null, T.cover.replace('%p', (100 * (hd + hu) / (pt.d + pt.u)).toFixed(1))));
+    foot.appendChild(el('div', null, T.note1)); foot.appendChild(el('div', null, T.note2));
+    box.appendChild(foot);
+  }
+  if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', start); else start();
+})();
+</script>

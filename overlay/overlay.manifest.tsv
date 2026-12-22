@@ -1,0 +1,10 @@
+path	type	mode	uid	gid	size	target
+/etc/init.d/orbi-iot	file	0o755	0	0	307	
+/etc/init.d/orbi-rf	file	0o755	0	0	383	
+/etc/orbi-iot.conf	file	0o644	0	0	2661	
+/etc/orbi-mesh.conf	file	0o644	0	0	3549	
+/etc/orbi-rf.conf	file	0o644	0	0	3587	
+/usr/sbin/orbi-iot-apply	file	0o755	0	0	5995	
+/usr/sbin/orbi-rf-apply	file	0o755	0	0	4434	
+/etc/rc.d/S99zzz-orbi-rf	link	0o777	0	0	0	../init.d/orbi-rf
+/etc/rc.d/S99zzz-orbi-iot	link	0o777	0	0	0	../init.d/orbi-iot

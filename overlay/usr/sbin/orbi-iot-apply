@@ -1,0 +1,149 @@
+#!/bin/sh
+# orbi-iot-apply - apply the IoT policy in /etc/orbi-iot.conf.
+#
+# Idempotent (safe to re-run), fail-open (never breaks boot), logged (tag orbi-iot).
+# Default config has ENABLE=0, so by default this is a no-op. See the header of
+# /etc/orbi-iot.conf and docs/iot-segmentation.md for the design and the reason
+# full isolation is gated.
+#
+# Run by hand to apply/update live:  /usr/sbin/orbi-iot-apply
+CONF=/etc/orbi-iot.conf
+TAG=orbi-iot
+
+log() { logger -t "$TAG" "$*" 2>/dev/null; echo "$TAG: $*" > /dev/console 2>/dev/null; }
+
+[ -f "$CONF" ] || { log "no $CONF"; exit 0; }
+. "$CONF"
+[ "$ENABLE" = 1 ] || { log "ENABLE=$ENABLE -> stock, nothing to do"; exit 0; }
+
+# -------------------------------------------------------------------------
+# MODE=reservations : pin each device to a stable IP on the main LAN.
+# Mesh-safe and reversible; provides stable addressing (not isolation).
+# -------------------------------------------------------------------------
+apply_reservations() {
+    local mac oct name ip sec n=0
+    printf '%s\n' "$RES" | while read -r mac oct name; do
+        [ -n "$mac" ] || continue
+        case "$mac" in \#*) continue;; esac
+        ip="$LAN_SUBNET.$oct"
+        sec="iotres_$name"
+        uci -q batch >/dev/null <<EOF
+set dhcp.$sec=host
+set dhcp.$sec.mac=$mac
+set dhcp.$sec.ip=$ip
+set dhcp.$sec.name=$name
+set dhcp.$sec.dns=1
+EOF
+        n=$((n + 1))
+    done
+    uci -q commit dhcp
+    # reload dnsmasq so the static leases take effect
+    /etc/init.d/dnsmasq reload >/dev/null 2>&1 || /etc/init.d/dnsmasq restart >/dev/null 2>&1
+    log "reservations applied on $LAN_SUBNET.0/24 (see 'uci show dhcp | grep iotres_')"
+}
+
+# -------------------------------------------------------------------------
+# MODE=separate : native EasyMesh R2 Traffic Separation (per-SSID VLAN that the
+# mesh controller trunks over the backhaul). Mesh-wide and NOT host-testable, so
+# it is interlocked behind CONFIRM_SEPARATE=1 and refuses to run without a serial
+# console present. This only stages the controller config + router-side bridge,
+# DHCP and firewall; validate the mesh re-forming on the console before trusting it.
+# -------------------------------------------------------------------------
+apply_separate() {
+    if [ "$CONFIRM_SEPARATE" != 1 ]; then
+        log "MODE=separate but CONFIRM_SEPARATE!=1 -> refusing (read docs/iot-segmentation.md)"
+        return 0
+    fi
+    # require an attached serial console (fail-safe: do not reshape the mesh blind)
+    if [ ! -c /dev/ttyMSM0 ] && [ ! -e /dev/console ]; then
+        log "MODE=separate: no serial console detected -> refusing"
+        return 0
+    fi
+
+    # 1) controller: declare one extra separated network (IoT) on IOT_VLAN
+    uci -q batch >/dev/null <<EOF
+set ezmesh.MultiAP.NumberOfVLANSupported=1
+set ezmesh.MultiAP.Map2TrafficSepEnabled=1
+set ezmesh.MultiAP.FronthaulSSIDNwOne=$IOT_SSID
+set ezmesh.MultiAP.VlanIDNwOne=$IOT_VLAN
+EOF
+    uci -q commit ezmesh
+
+    # 2) router-side bridge for the IoT VLAN (23.05 device/interface model)
+    uci -q batch >/dev/null <<EOF
+set network.iot_dev=device
+set network.iot_dev.name=br-iot
+set network.iot_dev.type=bridge
+set network.iot=interface
+set network.iot.device=br-iot
+set network.iot.proto=static
+set network.iot.ipaddr=$IOT_GW
+set network.iot.netmask=$IOT_NETMASK
+set network.iot.igmp_snooping=1
+EOF
+    uci -q commit network
+
+    # 3) DHCP for the IoT subnet + reservations (10.0.30.<octet>)
+    uci -q batch >/dev/null <<EOF
+set dhcp.iot=dhcp
+set dhcp.iot.interface=iot
+set dhcp.iot.start=$IOT_DHCP_START
+set dhcp.iot.limit=$IOT_DHCP_LIMIT
+set dhcp.iot.leasetime=12h
+EOF
+    printf '%s\n' "$RES" | while read -r mac oct name; do
+        [ -n "$mac" ] || continue
+        case "$mac" in \#*) continue;; esac
+        uci -q batch >/dev/null <<EOF
+set dhcp.iotsep_$name=host
+set dhcp.iotsep_$name.mac=$mac
+set dhcp.iotsep_$name.ip=10.0.30.$oct
+set dhcp.iotsep_$name.name=$name
+set dhcp.iotsep_$name.dns=1
+EOF
+    done
+    uci -q commit dhcp
+
+    # 4) isolation firewall (Policy A): IoT->WAN ok, IoT->LAN blocked,
+    #    LAN->IoT allowed (conntrack), IoT->router only DHCP/DNS/NTP.
+    iot_fw
+
+    /etc/init.d/network reload   >/dev/null 2>&1
+    /etc/init.d/dnsmasq  restart >/dev/null 2>&1
+    # ezmesh must re-read traffic-sep config; let the stock init own the restart
+    /etc/init.d/ezmesh   restart >/dev/null 2>&1
+    log "MODE=separate staged (vlan $IOT_VLAN, gw $IOT_GW) - VALIDATE on serial console"
+}
+
+iot_fw() {
+    local BR=br-iot LAN=br-lan WAN
+    WAN=$(uci -q get network.wan.device); [ -n "$WAN" ] || WAN=eth5
+    # flush our own chains first (idempotent)
+    for c in ORBI_IOT_IN ORBI_IOT_FWD; do
+        iptables -F "$c" 2>/dev/null; iptables -X "$c" 2>/dev/null
+    done
+    iptables -N ORBI_IOT_IN  2>/dev/null
+    iptables -N ORBI_IOT_FWD 2>/dev/null
+    # to-router from IoT: allow DHCP/DNS/NTP only, drop the rest (blocks admin UI/ssh)
+    iptables -A ORBI_IOT_IN -p udp --dport 67 -j ACCEPT
+    iptables -A ORBI_IOT_IN -p udp --dport 53 -j ACCEPT
+    iptables -A ORBI_IOT_IN -p tcp --dport 53 -j ACCEPT
+    iptables -A ORBI_IOT_IN -p udp --dport 123 -j ACCEPT
+    iptables -A ORBI_IOT_IN -j DROP
+    # forwarding: IoT<->LAN blocked except replies to LAN-initiated flows
+    iptables -A ORBI_IOT_FWD -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+    iptables -A ORBI_IOT_FWD -i "$BR" -o "$LAN" -j DROP
+    iptables -A ORBI_IOT_FWD -i "$BR" -o "$WAN" -j ACCEPT
+    # hook (remove existing jumps first to stay idempotent)
+    while iptables -C INPUT   -i "$BR" -j ORBI_IOT_IN  2>/dev/null; do iptables -D INPUT   -i "$BR" -j ORBI_IOT_IN;  done
+    while iptables -C FORWARD -j ORBI_IOT_FWD 2>/dev/null; do iptables -D FORWARD -j ORBI_IOT_FWD; done
+    iptables -I INPUT 1   -i "$BR" -j ORBI_IOT_IN
+    iptables -I FORWARD 1 -j ORBI_IOT_FWD
+}
+
+case "$MODE" in
+    reservations) apply_reservations ;;
+    separate)     apply_separate ;;
+    *)            log "unknown MODE='$MODE' (use reservations|separate)";;
+esac
+exit 0

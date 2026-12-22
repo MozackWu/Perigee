@@ -1,0 +1,69 @@
+#!/bin/sh
+# orbi-lanshell - keep a key-only SSH server (the stock dropbear) on the LAN address.
+#
+# Design rules:
+#   - LAN only: binds to br-lan's IPv4 address, never to the WAN or guest side.
+#   - Key only: -s disables every password login. Your public key lives in
+#     /etc/dropbear/authorized_keys (and /root/.ssh/authorized_keys as a fallback).
+#   - Own ports (2222 and 22022) so the stock sshd service is never disturbed.
+#   - Touches no stock file. Runs after boot, in the background, and can never
+#     hold up or change the boot itself.
+
+PORTS="2222 22022"
+PIDFILE=/var/run/orbi-lanshell.pid
+LOOPPID=/var/run/orbi-lanshell.loop.pid
+KEY=/etc/dropbear/dropbear_ed25519_host_key
+INTERVAL=15
+
+lan_ip() {
+    ip -4 addr show br-lan 2>/dev/null | awk '/inet /{print $2}' | cut -d/ -f1 | head -n 1
+}
+
+alive() {
+    [ -s "$1" ] && [ -d "/proc/$(cat "$1" 2>/dev/null)" ]
+}
+
+stop_server() {
+    [ -s "$PIDFILE" ] && kill "$(cat "$PIDFILE" 2>/dev/null)" 2>/dev/null
+    rm -f "$PIDFILE"
+}
+
+ensure_key() {
+    [ -s "$KEY" ] && return 0
+    # The stock image ships this file empty; dropbearkey will not overwrite it.
+    rm -f "$KEY"
+    /usr/bin/dropbearkey -t ed25519 -f "$KEY" >/dev/null 2>&1
+    [ -s "$KEY" ] && return 0
+    # /etc not writable: keep the host key in RAM (it changes on every boot).
+    KEY=/tmp/orbi-lanshell_host_key
+    [ -s "$KEY" ] || /usr/bin/dropbearkey -t ed25519 -f "$KEY" >/dev/null 2>&1
+    [ -s "$KEY" ]
+}
+
+# One supervisor only.
+if alive "$LOOPPID"; then
+    exit 0
+fi
+echo $$ > "$LOOPPID"
+
+cur=""
+while :; do
+    addr=$(lan_ip)
+    if [ -n "$addr" ]; then
+        if [ "$addr" != "$cur" ] || ! alive "$PIDFILE"; then
+            stop_server
+            if ensure_key; then
+                args=""
+                for p in $PORTS; do
+                    args="$args -p $addr:$p"
+                done
+                # shellcheck disable=SC2086
+                if /usr/sbin/dropbear -s -r "$KEY" -P "$PIDFILE" $args; then
+                    cur="$addr"
+                    logger -t orbi-lanshell "ssh listening on $addr ports $PORTS" 2>/dev/null
+                fi
+            fi
+        fi
+    fi
+    sleep "$INTERVAL"
+done

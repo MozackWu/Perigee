@@ -1,0 +1,24 @@
+# Never commit: vendor firmware and anything unpacked or built from it
+*.chk
+*.img
+*.sqfs
+*.zip
+*.tar.gz
+extract*/
+build-out/
+overlay/www/
+
+# Never commit: keys and personal data
+authorized_keys
+id_*
+*.pem
+*.key
+*.cfg.bak
+*.log
+
+__pycache__/
+*.pyc
+.venv/
+.claude/
+.DS_Store
+Thumbs.db

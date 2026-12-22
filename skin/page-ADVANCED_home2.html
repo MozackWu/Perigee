@@ -1,0 +1,173 @@
+<script>
+/* orbi-skin: ADVANCED home (ADVANCED_home2.htm).
+   - fills the empty card slot beside the guest network card with an IoT
+     network card (name, on/off). Its values are read once, when the page is
+     opened, from the stock wireless settings page; nothing is polled.
+   - guest and IoT cards get a switch and a rename button. Nothing is sent
+     from here: after the confirmation the stock settings page is opened with
+     a one-time note (session storage, this tab only, 20 s), and the skin
+     script on that page makes the one change in the stock form and presses
+     the stock Apply button, so the stock checks and the stock request apply.
+   Texts are zh-TW, written as \u escapes so this file stays ASCII. */
+(function () {
+  var T = {
+    iot: 'IoT \u7db2\u8def',
+    name: '\u7121\u7dda\u7db2\u8def\u540d\u7a31 (SSID)',
+    ap: '\u7121\u7dda AP',
+    on: '\u958b', off: '\u95dc',
+    wait: '\u8b80\u53d6\u4e2d\u2026',
+    fail: '\u7121\u6cd5\u8b80\u53d6\uff0c\u8acb\u5230\u7121\u7dda\u8a2d\u5b9a\u9801\u67e5\u770b',
+    rename: '\u6539\u540d',
+    save: '\u5132\u5b58', cancel: '\u53d6\u6d88', ok: '\u78ba\u8a8d\u5957\u7528',
+    same: '\u540d\u7a31\u6c92\u6709\u6539\u8b8a',
+    bad: '\u540d\u7a31\u8981 1 \u5230 32 \u500b\u5b57\u5143',
+    qGuestOn: '\u958b\u555f\u8a2a\u5ba2\u7db2\u8def\uff1f',
+    qGuestOff: '\u95dc\u9589\u8a2a\u5ba2\u7db2\u8def\uff1f\u9023\u5728\u4e0a\u9762\u7684\u88dd\u7f6e\u6703\u65b7\u7dda\u3002',
+    qGuestName: '\u628a\u8a2a\u5ba2\u7db2\u8def\u6539\u540d\u70ba\u300c%s\u300d\uff1f\u8a2a\u5ba2\u88dd\u7f6e\u8981\u7528\u65b0\u540d\u7a31\u91cd\u65b0\u9023\u7dda\u3002',
+    qIotOn: '\u958b\u555f IoT \u7db2\u8def\uff1f\u5957\u7528\u6642\u5168\u90e8 WiFi \u53ef\u80fd\u6703\u77ed\u66ab\u65b7\u7dda\u3002',
+    qIotOff: '\u95dc\u9589 IoT \u7db2\u8def\uff1f\u4e0a\u9762\u6240\u6709\u5bb6\u96fb\u90fd\u6703\u96e2\u7dda\uff0c\u5957\u7528\u6642\u5168\u90e8 WiFi \u53ef\u80fd\u6703\u77ed\u66ab\u65b7\u7dda\u3002',
+    qIotName: '\u628a IoT \u7db2\u8def\u6539\u540d\u70ba\u300c%s\u300d\uff1f\u6bcf\u4e00\u53f0\u5bb6\u96fb\u90fd\u8981\u91cd\u65b0\u8a2d\u5b9a WiFi \u624d\u9023\u5f97\u56de\u4f86\uff0c\u5957\u7528\u6642\u5168\u90e8 WiFi \u53ef\u80fd\u6703\u77ed\u66ab\u65b7\u7dda\u3002',
+    go: '\u524d\u5f80\u8a2d\u5b9a\u9801\u5957\u7528\u4e2d\u2026'
+  };
+  var KEY = 'oskinQuick';
+  var doc = document;
+  function el(tag, cls, text) {
+    var e = doc.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.appendChild(doc.createTextNode(text));
+    return e;
+  }
+  function start() {
+    if (!doc.body || doc.body.id !== 'advanced_home') return;
+    try { sessionStorage.removeItem(KEY); } catch (e) { return; }   /* a note left over is void here */
+    var gt = doc.getElementById('guest_network');
+    if (!gt || !window.parent || typeof window.parent.loadPage2 !== 'function') return;
+    var gcard = gt; while (gcard && !/\badv-home-table\b/.test(gcard.className)) gcard = gcard.parentNode;
+    if (!gcard) return;
+    var slot = gcard.nextElementSibling;
+    var wpage = (typeof window.wireless_page === 'string' && /^WLG_[A-Za-z0-9_]+\.htm$/.test(window.wireless_page)) ? window.wireless_page : 'WLG_wireless2.htm';
+    var cards = {};
+
+    /* ---- the guest card: values are in the stock rows ---- */
+    var grows = gt.querySelectorAll('tr.basic-text');
+    if (grows.length >= 2) {
+      cards.guest = {
+        key: 'guest', page: 'WLG_wireless2_2.htm', card: gcard,
+        nameCell: grows[0].children[1], apCell: grows[1].children[1],
+        name: grows[0].children[1].textContent, on: !!gcard.querySelector('.img_status_good'),
+        ready: true
+      };
+    }
+
+    /* ---- the IoT card, in the empty slot the stock page keeps for layout ---- */
+    if (slot && /\badv-home-table\b/.test(slot.className) && !slot.querySelector('table')) {
+      slot.removeAttribute('style');
+      slot.className += ' os-iot-card';
+      var hd = el('div', 'box-header-table'), ht = el('table'), hr = el('tr', 'box-header');
+      var dtd = el('td'); dtd.style.width = '17px';
+      var dot = el('div', 'img_status_warning'); dtd.appendChild(dot);
+      var ttl = el('td', 'box-header-text', T.iot); ttl.style.cursor = 'pointer'; ttl.id = 'os_iot_setup';
+      ttl.onclick = function () { window.parent.loadPage2(wpage); };
+      hr.appendChild(dtd); hr.appendChild(ttl); ht.appendChild(hr); hd.appendChild(ht); slot.appendChild(hd);
+      var bc = el('table', 'box-container'), br = el('tr'), bd = el('td'), pt = el('table', 'page-table');
+      pt.id = 'os_iot_network';
+      function row(label, text) {
+        var r = el('tr', 'basic-text');
+        r.appendChild(el('td', 'basic-text-menu', label));
+        var c = el('td', 'basic-text-content', text); r.appendChild(c); pt.appendChild(r);
+        return c;
+      }
+      var nc = row(T.name, T.wait), ac = row(T.ap, '');
+      var last = el('tr'); last.appendChild(el('td', 'basic-text-menu-bottom', '\u00a0')); last.appendChild(el('td', 'basic-text-content-bottom')); pt.appendChild(last);
+      bd.appendChild(pt); br.appendChild(bd); bc.appendChild(br); slot.appendChild(bc);
+      cards.iot = { key: 'iot', page: wpage, card: slot, nameCell: nc, apCell: ac, dot: dot, name: '', on: false, ready: false };
+    }
+
+    /* ---- switch, rename and the confirmation line of one card ---- */
+    function build(c) {
+      c.nameCell.textContent = '';
+      c.nameText = el('span', 'os-qn-name', c.name); c.nameCell.appendChild(c.nameText);
+      c.pen = el('button', 'os-qn-pen', T.rename); c.pen.type = 'button'; c.nameCell.appendChild(c.pen);
+      c.apCell.textContent = '';
+      c.sw = el('button', 'os-sw'); c.sw.type = 'button'; c.sw.setAttribute('role', 'switch'); c.apCell.appendChild(c.sw);
+      c.apText = el('span', 'os-ac-lab'); c.apCell.appendChild(c.apText);
+      c.bar = el('div', 'os-qn-bar'); c.bar.style.display = 'none';
+      c.card.appendChild(c.bar);
+      paint(c);
+      c.sw.onclick = function () {
+        if (!c.ready) return;
+        ask(c, c.on ? (c.key === 'iot' ? T.qIotOff : T.qGuestOff) : (c.key === 'iot' ? T.qIotOn : T.qGuestOn), { op: 'enable', value: !c.on }, c.key === 'iot' || c.on);
+      };
+      c.pen.onclick = function () { if (c.ready) edit(c); };
+    }
+    function paint(c) {
+      c.nameText.textContent = c.name;
+      c.sw.className = 'os-sw' + (c.on ? '' : ' os-off') + ' os-qn-sw';
+      c.sw.setAttribute('aria-checked', c.on ? 'true' : 'false');
+      c.sw.disabled = !c.ready; c.pen.disabled = !c.ready;
+      c.apText.textContent = c.ready ? (c.on ? T.on : T.off) : '';
+      if (c.dot) c.dot.className = c.on ? 'img_status_good' : 'img_status_warning';
+    }
+    function closeBar(c) { c.bar.style.display = 'none'; c.bar.textContent = ''; c.card.className = c.card.className.replace(/ os-qn-open/g, ''); }
+    function ask(c, text, what, danger) {
+      for (var k in cards) closeBar(cards[k]);
+      c.bar.appendChild(el('span', 'os-qn-q' + (danger ? ' os-qn-danger' : ''), text));
+      var no = el('button', 'os-qn-btn', T.cancel), yes = el('button', 'os-qn-btn os-qn-yes' + (danger ? ' os-qn-red' : ''), T.ok);
+      no.type = 'button'; yes.type = 'button';
+      no.onclick = function () { closeBar(c); };
+      yes.onclick = function () {
+        yes.disabled = true; no.disabled = true;
+        c.bar.textContent = ''; c.bar.appendChild(el('span', 'os-qn-q', T.go));
+        try {
+          sessionStorage.setItem(KEY, JSON.stringify({ net: c.key, op: what.op, value: what.value, t: new Date().getTime(), stage: 'go' }));
+        } catch (e) { closeBar(c); return; }
+        window.parent.loadPage2(c.page);
+      };
+      c.bar.appendChild(no); c.bar.appendChild(yes);
+      c.bar.style.display = ''; c.card.className += ' os-qn-open';
+    }
+    function edit(c) {
+      for (var k in cards) closeBar(cards[k]);
+      var inp = el('input', 'os-qn-in'); inp.type = 'text'; inp.maxLength = 32; inp.value = c.name;
+      var msg = el('span', 'os-qn-msg');
+      var no = el('button', 'os-qn-btn', T.cancel), yes = el('button', 'os-qn-btn os-qn-yes', T.save);
+      no.type = 'button'; yes.type = 'button';
+      function send() {
+        var v = inp.value;
+        if (v === c.name) { msg.textContent = T.same; return; }
+        if (v.length < 1 || v.length > 32) { msg.textContent = T.bad; return; }
+        ask(c, (c.key === 'iot' ? T.qIotName : T.qGuestName).replace('%s', v), { op: 'rename', value: v }, true);
+      }
+      no.onclick = function () { closeBar(c); };
+      yes.onclick = send;
+      inp.onkeydown = function (ev) { if (ev.keyCode === 13) { ev.preventDefault(); send(); } else if (ev.keyCode === 27) closeBar(c); };
+      c.bar.appendChild(inp); c.bar.appendChild(no); c.bar.appendChild(yes); c.bar.appendChild(msg);
+      c.bar.style.display = ''; c.card.className += ' os-qn-open';
+      inp.focus(); inp.select();
+    }
+    for (var k in cards) build(cards[k]);
+
+    /* ---- IoT values: one read of the stock settings page ---- */
+    if (cards.iot) {
+      var c = cards.iot, x = new XMLHttpRequest();
+      x.open('GET', wpage, true);
+      x.onreadystatechange = function () {
+        if (x.readyState !== 4) return;
+        var ok = false;
+        try {
+          if (x.status === 200) {
+            var d = new DOMParser().parseFromString(x.responseText, 'text/html');
+            var f = d.getElementById('target');
+            var s = f && f.querySelector('[name="ssid_iot"]'), e = f && f.querySelector('[name="enable_iot_value"]');
+            if (s && e) { c.name = s.value; c.on = (e.value === '1' || e.value === 'enable'); c.ready = true; ok = true; }
+          }
+        } catch (err) {}
+
+        if (ok) paint(c); else { c.nameText.textContent = T.fail; c.pen.style.display = 'none'; c.sw.style.display = 'none'; }
+      };
+      x.send(null);
+    }
+  }
+  if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', start); else start();
+})();
+</script>

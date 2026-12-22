@@ -1,0 +1,162 @@
+<script>
+/* orbi-skin: the WiFi passwords on this page stay masked until clicked.
+   A click on the password row shows it for 20 seconds; it never leaves the page. */
+(function () {
+  var sel = '#wireless2-1,#guest2-1', timers = {};
+  document.documentElement.classList.add('os-pw-js');
+  document.addEventListener('click', function (e) {
+    var row = e.target && e.target.closest ? e.target.closest('.marquee') : null;
+    var zone = row ? row.querySelector(sel) : null;
+    if (!zone) return;
+    e.stopPropagation();
+    e.preventDefault();
+    clearTimeout(timers[zone.id]);
+    if (zone.classList.toggle('os-show')) {
+      timers[zone.id] = setTimeout(function () { zone.classList.remove('os-show'); }, 20000);
+    }
+  }, true);
+})();
+</script>
+<script>
+/* orbi-skin: Armor tile on the home page - state, switch and a note.
+   The router-side watcher (orbi-ctl.sh) writes window.orbiCtl into this page: the
+   service state and two file names, one for "on" and one for "off", that are
+   random, used once and replaced after every command. With it, the lower part
+   of the tile becomes two rows (styled in the skin as a grid, nothing
+   overlaps): the state with the switch beside it, and under them a short note -
+   what happens at the next boot - with at most one link. A click asks this
+   router for the file of the wanted command (a plain GET, as for a picture);
+   the watcher sees that file being read and does the rest, and this script
+   re-reads the page to follow the state. Without the watcher the tile stays as
+   stock. A command the watcher has not taken up within 30 s is reported as not
+   accepted, with the HTTP status of the request(s) and a tick when the file
+   itself came back.
+   Text only (no innerHTML), same-origin GET requests only. */
+(function () {
+  var T = {
+    running: '\u57f7\u884c\u4e2d', stopped: '\u5df2\u505c\u6b62', disabled: '\u5df2\u505c\u7528', stopping: '\u505c\u6b62\u4e2d', starting: '\u555f\u52d5\u4e2d', other: '\u72c0\u614b\u8f49\u63db\u4e2d',
+    fail: '\u64cd\u4f5c\u672a\u6210\u529f', lost: '\u6c92\u6709\u56de\u61c9', noack: '\u6307\u4ee4\u672a\u88ab\u63a5\u53d7',
+    nBoot: '\u958b\u6a5f\u6642\u81ea\u52d5\u555f\u52d5', nNoBoot: '\u958b\u6a5f\u6642\u4e0d\u6703\u555f\u52d5', nBack: '\u91cd\u958b\u6a5f\u5f8c\u6703\u518d\u555f\u52d5', nKeep: '\u958b\u6a5f\u6642\u4e5f\u4e0d\u555f\u52d5',
+    nWait: '\u7d04\u9700 1 \u5206\u9418', nSoon: '\u8acb\u7a0d\u5019', nRetry: '\u9ede\u958b\u95dc\u91cd\u65b0\u8b80\u53d6', nNow: '\u76ee\u524d\uff1a', nCode: '\u4ee3\u78bc ', sep: '\u30fb',
+    askOff: '\u8981\u505c\u6b62 Armor \u55ce\uff1f\n\u505c\u6b62\u5f8c\u8def\u7531\u5668\u4e0d\u518d\u505a Armor \u7684\u9023\u7dda\u6aa2\u67e5\uff0c\u5176\u4ed6\u529f\u80fd\u4e0d\u53d7\u5f71\u97ff\u3002\u91cd\u958b\u6a5f\u5f8c Armor \u6703\u518d\u555f\u52d5\u3002',
+    askOffKeep: '\u8981\u505c\u6b62 Armor \u55ce\uff1f\n\u505c\u6b62\u5f8c\u8def\u7531\u5668\u4e0d\u518d\u505a Armor \u7684\u9023\u7dda\u6aa2\u67e5\uff0c\u91cd\u958b\u6a5f\u5f8c\u4e5f\u7dad\u6301\u505c\u7528\u3002',
+    askOn: '\u8981\u555f\u52d5 Armor \u55ce\uff1f', keep: '\u6539\u70ba\u4e0d\u555f\u52d5', label: 'Armor \u958b\u95dc'
+  };
+  var RE = /window\.orbiCtl=\{v:2,on:"([0-9a-f]{32})",off:"([0-9a-f]{32})",s:"([a-z]{1,12})",b:([01]),p:([01]),c:"([0-9a-f]{0,32})",r:"([a-z]{0,8})"\};/;
+  var HEX = /^[0-9a-f]{32}$/, DIR = 'luci-static/', OK = 'orbi-ctl ok';
+  function start() {
+    var d = window.orbiCtl, tile = document.getElementById('armor'), stat = document.getElementById('armor_stat'), cond = document.getElementById('Armor-condition');
+    if (!d || d.v !== 2 || !tile || !stat || !cond || !HEX.test(d.on) || !HEX.test(d.off) || d.on === d.off || tile.getAttribute('data-os-ctl')) return;
+    tile.setAttribute('data-os-ctl', '1');
+    var sw = document.createElement('button'), hint = document.createElement('div'), note = document.createElement('span'),
+        more = document.createElement('button'), pend = null, timer = null;
+    sw.type = 'button'; sw.setAttribute('role', 'switch'); sw.setAttribute('aria-label', T.label);
+    hint.className = 'os-armor-hint'; note.className = 'os-armor-note';
+    more.type = 'button'; more.className = 'os-armor-more'; more.appendChild(document.createTextNode(T.keep));
+    hint.appendChild(note); hint.appendChild(more);
+    stat.appendChild(sw); stat.appendChild(hint);
+
+    function render() {
+      var lost = !!(pend && pend.lost), moving = d.s === 'stopping' || d.s === 'starting' || d.s === 'other';
+      var busy = pend ? !lost : moving, err = false;
+      var on = (pend && !lost) ? pend.want === 'on' : (d.s === 'running' || d.s === 'stopping');
+      var text = d.s === 'running' ? T.running : d.s === 'stopping' ? T.stopping : d.s === 'starting' ? T.starting :
+                 d.s === 'stopped' ? (d.b ? T.stopped : T.disabled) : T.other;
+      var tip = d.s === 'running' ? (d.b ? T.nBoot : T.nNoBoot) : d.s === 'stopped' ? (d.b ? T.nBack : T.nKeep) :
+                d.s === 'other' ? T.nSoon : T.nWait;
+      if (lost) { err = true; text = pend.noack ? T.noack : T.lost; tip = (pend.noack ? T.nCode + (pend.http || 0) + T.sep : '') + T.nRetry; }
+      else if (pend) { text = pend.want === 'on' ? T.starting : T.stopping; tip = T.nWait; }
+      else if (d.r === 'fail' && !moving) { err = true; tip = T.nNow + text; text = T.fail; }
+      sw.className = 'os-sw os-armor-sw' + (on ? '' : ' os-off') + (busy ? ' os-busy' : '');
+      sw.setAttribute('aria-checked', on ? 'true' : 'false');
+      sw.disabled = busy;
+      cond.textContent = text; cond.title = text;
+      note.textContent = tip; note.title = tip;
+      tile.className = tile.className.replace(/ ?os-armor-(on|off|busy|err)/g, '') + ' os-armor-' + (busy ? 'busy' : on ? 'on' : 'off') + (err ? ' os-armor-err' : '');
+      more.style.display = (!pend && !moving && d.p && d.s === 'stopped' && d.b) ? '' : 'none';
+    }
+
+    function read(done) {
+      var x = new XMLHttpRequest();
+      x.open('GET', 'DashBoard.htm', true);
+      x.setRequestHeader('Cache-Control', 'no-cache');
+      x.onreadystatechange = function () {
+        if (x.readyState !== 4) return;
+        var m = x.status === 200 ? RE.exec(x.responseText || '') : null;
+        if (m && m[1] === m[2]) m = null;
+        if (m) d = { v: 2, on: m[1], off: m[2], s: m[3], b: +m[4], p: +m[5], c: m[6], r: m[7] };
+        done(!!m);
+      };
+      x.send(null);
+    }
+
+    function follow() {
+      clearTimeout(timer);
+      timer = setTimeout(function () {
+        read(function () {
+          var settled = d.s !== 'stopping' && d.s !== 'starting' && d.s !== 'other';
+          var acked = pend && d.c === pend.n;
+          if (acked && settled) pend = null;
+          else if (pend && !acked && Date.now() - pend.t0 > 30000) { pend.lost = true; pend.noack = true; }
+          else if (pend && Date.now() - pend.t0 > 240000) pend.lost = true;
+          render();
+          if ((pend && !pend.lost) || (!pend && !settled)) follow();
+        });
+      }, 3000);
+    }
+
+    /* The watcher makes new names at every start and after every command, so
+       the ones on a page that has been open for a while may be old. The page is
+       therefore read again right before sending, and the request goes out with
+       the name and for the state found then - or not at all, when that read
+       fails, when a change is already under way, or when it is already done. */
+    function send(cmd) {
+      var mine = pend = { n: null, want: cmd, t0: Date.now(), lost: false, noack: false, http: '' };
+      render();
+      read(function (got) {
+        if (pend !== mine) return;
+        if (!got) { mine.lost = true; render(); return; }
+        if (d.s !== (cmd === 'on' ? 'stopped' : 'running') && !(cmd === 'off' && d.s === 'stopped' && d.b && d.p)) {
+          pend = null; render();
+          if (d.s === 'stopping' || d.s === 'starting' || d.s === 'other') follow();
+          return;
+        }
+        mine.n = cmd === 'on' ? d.on : d.off;
+        ask(mine, '.htm', function () { ask(mine, '.gif', null); });
+        follow();
+      });
+    }
+
+    /* One request for the command's file. The watcher acts when the web server
+       reads that file; when the answer is not the file, the same name is asked
+       for once more with the other ending. */
+    function ask(mine, end, other) {
+      var x = new XMLHttpRequest();
+      x.onreadystatechange = function () {
+        if (x.readyState !== 4) return;
+        var hit = x.status === 200 && String(x.responseText || '').indexOf(OK) === 0;
+        mine.http += (mine.http ? '/' : '') + x.status + (hit ? ' \u2713' : '');
+        if (!hit && other && pend === mine) other();
+      };
+      x.open('GET', DIR + mine.n + end, true);
+      x.send(null);
+    }
+
+    sw.addEventListener('click', function (e) {
+      e.stopPropagation();
+      if (pend && pend.lost) { pend = null; read(function () { render(); }); return; }
+      if (sw.disabled) return;
+      var off = d.s === 'running';
+      if (window.confirm(off ? (d.p ? T.askOffKeep : T.askOff) : T.askOn)) send(off ? 'off' : 'on');
+    });
+    more.addEventListener('click', function (e) {
+      e.stopPropagation();
+      if (pend || !(d.p && d.s === 'stopped' && d.b)) return;
+      if (window.confirm(T.askOffKeep)) send('off');
+    });
+    render();
+    if (d.s === 'stopping' || d.s === 'starting' || d.s === 'other') follow();
+  }
+  if (document.readyState === 'complete') start(); else window.addEventListener('load', start);
+})();
+</script>

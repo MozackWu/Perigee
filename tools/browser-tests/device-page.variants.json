@@ -1,0 +1,95 @@
+{
+ "note": "Deliberate faults for the attached-devices page script. Each must make tools/browser-tests/device-page.html report at least one failure.",
+ "variants": [
+  {
+   "name": "guest not recognised",
+   "find": "/guest|\\u8a2a\\u5ba2|\\u8bbf\\u5ba2/.test(low)",
+   "replace": "/guestx/.test(low)"
+  },
+  {
+   "name": "iot not recognised",
+   "find": "(/iot/.test(low) ? 'iot' : 'main')",
+   "replace": "'main'"
+  },
+  {
+   "name": "two-band picture counted for one band",
+   "find": "'2g5gconnection': ['5', '2.4GHz + 5GHz', ['24', '5']]",
+   "replace": "'2g5gconnection': ['5', '2.4GHz + 5GHz', ['24']]"
+  },
+  {
+   "name": "search ignored",
+   "find": "(!q || x.text.indexOf(q) >= 0)",
+   "replace": "true"
+  },
+  {
+   "name": "search is case sensitive",
+   "find": "var q = find.value.replace(/^\\s+|\\s+$/g, '').toLowerCase();",
+   "replace": "var q = find.value.replace(/^\\s+|\\s+$/g, '');"
+  },
+  {
+   "name": "Enter not stopped",
+   "find": "if (e.preventDefault) e.preventDefault(); return false;",
+   "replace": ""
+  },
+  {
+   "name": "text rewritten on every pass",
+   "find": "else if (node.firstChild.nodeValue !== s) node.firstChild.nodeValue = s;",
+   "replace": "else node.firstChild.nodeValue = s;"
+  },
+  {
+   "name": "blocked not recognised",
+   "find": "/(^| )acl_blocked( |$)/",
+   "replace": "/(^| )acl_blockedx( |$)/"
+  },
+  {
+   "name": "orbi column always hidden",
+   "find": "rows.length > 0 && oneOrbi && !sats",
+   "replace": "rows.length > 0"
+  },
+  {
+   "name": "status column always hidden",
+   "find": "flag(table, 'os-dv-nost', !bad);",
+   "replace": "flag(table, 'os-dv-nost', true);"
+  },
+  {
+   "name": "vanished chip stays chosen",
+   "find": "if ((cur === 'n:iot' && !n.iot) || (cur === '!' && !bad)) cur = '*';",
+   "replace": ""
+  },
+  {
+   "name": "label written as markup",
+   "find": "setText(lab, r.label);",
+   "replace": "lab.innerHTML = r.label;"
+  },
+  {
+   "name": "empty list stays loading",
+   "find": "if (!loaded) { loaded = true; sync(); }",
+   "replace": ""
+  },
+  {
+   "name": "blocked tile shown without access control",
+   "find": "flag(tBad.box, 'os-dv-gone', !acl);",
+   "replace": "flag(tBad.box, 'os-dv-gone', false);"
+  },
+  {
+   "name": "rows not hidden",
+   "find": "flag(x.tr, 'os-dv-hide', !ok);",
+   "replace": ""
+  },
+  {
+   "name": "second tag on every pass",
+   "find": "if (!net) { net = el(",
+   "replace": "if (true) { net = el("
+  },
+  {
+   "name": "chip count wrong",
+   "find": "setText(d.n, String(c));",
+   "replace": "setText(d.n, String(rows.length));"
+  },
+  {
+   "name": "no-match note never shown",
+   "find": "flag(none, 'os-on', loaded && rows.length > 0 && !shown);",
+   "replace": ""
+  }
+ ]
+}

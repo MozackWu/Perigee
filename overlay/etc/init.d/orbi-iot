@@ -1,0 +1,17 @@
+#!/bin/sh /etc/rc.common
+# Build the isolated IoT network late in boot, after network + wifi are up.
+# Backgrounds itself so a slow bring-up never holds the rest of boot.
+START=99
+STOP=10
+
+boot() {
+    start
+}
+
+start() {
+    [ -x /usr/sbin/orbi-iot-apply ] && /usr/sbin/orbi-iot-apply &
+}
+
+stop() {
+    :
+}

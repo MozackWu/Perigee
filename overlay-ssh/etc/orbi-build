@@ -1,0 +1,3 @@
+variant=stock-ssh
+base=RBE971-V12.1.11.24_5.4.17
+changes=adds LAN-only key-only SSH (stock dropbear, ports 2222 and 22022); no stock file modified

@@ -1,0 +1,8 @@
+path	type	mode	uid	gid	size	target
+/etc/dropbear/authorized_keys	file	0o600	0	0	92	
+/etc/init.d/orbi-lanshell	file	0o755	0	0	476	
+/etc/orbi-build	file	0o644	0	0	164	
+/root/.ssh	dir	0o700	0	0	0	
+/root/.ssh/authorized_keys	file	0o600	0	0	92	
+/usr/sbin/orbi-lanshell	file	0o755	0	0	2169	
+/etc/rc.d/S99zzz-orbi-lanshell	link	0o777	0	0	0	../init.d/orbi-lanshell

@@ -1,0 +1,196 @@
+<script>
+/* orbi-skin: access control page (DEV_control.htm).
+   Adds to the stock page, replacing nothing:
+   - filter chips by connection type with counts, and a search box
+   - one allow/block switch per device row: a click ticks only that row and
+     presses the stock Allow or Block button, so the request sent is the stock one
+   - the row of the PC that is logged in cannot be blocked from here
+   - an "apply now" bar beside the master switch while it differs from the saved state
+   Hidden rows are never left ticked, so the stock bulk buttons only act on what is shown.
+   Texts are zh-TW, written as \u escapes so this file stays ASCII. */
+(function () {
+  var T = {
+    all: '\u5168\u90e8',
+    blocked: '\u5df2\u5c01\u9396',
+    allow: '\u5141\u8a31',
+    me: '\u672c\u6a5f',
+    find: '\u641c\u5c0b\u540d\u7a31\u3001IP \u6216 MAC',
+    ask: '\u5c01\u9396\u300c%s\u300d\uff1f\u5b83\u6703\u7acb\u523b\u7121\u6cd5\u4e0a\u7db2\u3002',
+    busy: '\u8655\u7406\u4e2d\u2026',
+    pend: '\u5c1a\u672a\u5957\u7528',
+    apply: '\u5957\u7528',
+    undo: '\u5fa9\u539f',
+    off: '\u5b58\u53d6\u63a7\u5236\u95dc\u9589\u4e2d\uff0c\u6240\u6709\u88dd\u7f6e\u90fd\u53ef\u4e0a\u7db2\u3002\u958b\u555f\u4e26\u5957\u7528\u5f8c\u624d\u80fd\u5c01\u9396\u500b\u5225\u88dd\u7f6e\u3002',
+    count: '\u986f\u793a %a \u53f0\uff0c\u5171 %b \u53f0',
+    lock: '\u9019\u662f\u4f60\u76ee\u524d\u4f7f\u7528\u7684\u88dd\u7f6e\uff0c\u4e0d\u80fd\u5c01\u9396'
+  };
+  var doc = document;
+  doc.documentElement.className += ' os-ac-js';
+  function el(tag, cls, text) {
+    var e = doc.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.appendChild(doc.createTextNode(text));
+    return e;
+  }
+  function txt(node) { return node ? (node.textContent || '').replace(/\s+/g, ' ').replace(/^ | $/g, '') : ''; }
+  function start() {
+    var table = doc.getElementById('control_table');
+    var form = doc.getElementById('target');
+    var master = doc.getElementById('enable_acl');
+    if (!table || !form || !master || table.getAttribute('data-os-ac')) return;
+    table.setAttribute('data-os-ac', '1');
+    function val(n) { var e = doc.getElementsByName(n)[0]; return e ? String(e.value) : ''; }
+    var saved = val('enable_access_control') === '1';
+    var savedAll = val('access_all_setting') === '0' ? '0' : '1';
+    var me = val('router_access_user').replace(/\s+/g, '');
+    var busy = false, cur = '*';
+    var BAND = { wiredconnection: ['w', 0], '24gconnection': ['24', 1], '2g5gconnection': ['5', 2], '5gconnection': ['5', 3], '5g6gconnection': ['6', 4], '6gconnection': ['6', 5] };
+
+    var rows = [].slice.call(table.querySelectorAll('tr[name=row_rules]')).map(function (tr) {
+      var org = tr.querySelector('input[name=rule_status_org]');
+      var st = tr.querySelector('span[name=rule_status]');
+      var ct = tr.querySelector('span[name=rule_conn_type]');
+      var img = ct && ct.parentNode ? ct.parentNode.querySelector('img') : null;
+      var key = img ? (img.getAttribute('src') || '').split('/').pop().replace(/\.[a-z]+$/i, '').toLowerCase() : '';
+      var band = BAND[key] || ['x', 9];
+      var r = {
+        tr: tr, st: st, cb: tr.querySelector('input[name=checkbox]'),
+        allowed: org ? org.value === 'allow' : !!(st && /acl_allowed/.test(st.className)),
+        name: txt(tr.querySelector('span[name=rule_device_name]')),
+        ip: txt(tr.querySelector('span[name=rule_ip]')),
+        mac: txt(tr.querySelector('span[name=rule_mac]')),
+        type: txt(ct) || key || '?', order: band[1]
+      };
+      r.me = !!me && r.ip === me;
+      r.text = (r.name + ' ' + r.ip + ' ' + r.mac + ' ' + r.type).toLowerCase();
+      if (ct) ct.className = 'os-ac-tag os-b-' + band[0];
+      if (st && st.parentNode) {
+        r.sw = el('button', 'os-sw');
+        r.sw.type = 'button';
+        r.sw.setAttribute('role', 'switch');
+        r.lab = el('span', 'os-ac-lab', '');
+        st.parentNode.appendChild(r.sw);
+        st.parentNode.appendChild(r.lab);
+        r.sw.onclick = function () { flip(r); };
+      }
+      if (r.me) tr.className += ' os-ac-me';
+      return r;
+    });
+
+    /* ---- toolbar: chips, search, count ---- */
+    var bar = el('div', 'os-ac-bar'), chips = el('span', 'os-ac-chips');
+    var find = el('input', 'os-ac-q'), count = el('span', 'os-ac-count', ''), note = el('div', 'os-ac-note', T.off);
+    find.type = 'text';
+    find.setAttribute('placeholder', T.find);
+    find.setAttribute('aria-label', T.find);
+    find.setAttribute('autocomplete', 'off');
+    bar.appendChild(chips); bar.appendChild(find); bar.appendChild(count);
+    table.parentNode.insertBefore(bar, table);
+    table.parentNode.insertBefore(note, bar);
+    var kinds = [], seen = {};
+    rows.forEach(function (r) { if (!seen[r.type]) { seen[r.type] = 1; kinds.push([r.type, r.order]); } });
+    kinds.sort(function (a, b) { return a[1] - b[1] || (a[0] < b[0] ? -1 : 1); });
+    var defs = [['*', T.all]].concat(kinds.map(function (k) { return [k[0], k[0]]; })).concat([['!', T.blocked]]);
+    function hit(r, f) { return f === '*' || (f === '!' ? !r.allowed : r.type === f); }
+    defs.forEach(function (d) {
+      var b = el('button', 'os-ac-chip', d[1]);
+      b.type = 'button';
+      b.appendChild(el('b', '', String(rows.filter(function (r) { return hit(r, d[0]); }).length)));
+      b.onclick = function () { cur = d[0]; filter(); };
+      d[2] = b;
+      chips.appendChild(b);
+    });
+    function buttons() { if (typeof window.handle_checkboxes_button === 'function') window.handle_checkboxes_button(); }
+    function filter() {
+      var q = find.value.replace(/^\s+|\s+$/g, '').toLowerCase(), shown = 0;
+      rows.forEach(function (r) {
+        var ok = hit(r, cur) && (!q || r.text.indexOf(q) >= 0);
+        r.tr.style.display = ok ? '' : 'none';
+        r.hidden = !ok;
+        if (!ok && r.cb) r.cb.checked = false;
+        if (ok) shown++;
+      });
+      defs.forEach(function (d) { d[2].className = 'os-ac-chip' + (d[0] === cur ? ' os-on' : ''); });
+      var head = doc.getElementById('checkbox_index');
+      if (head) head.checked = false;
+      if (canAct()) buttons();
+      count.firstChild.nodeValue = T.count.replace('%a', shown).replace('%b', rows.length);
+      try { var jsp = window.jQuery && window.jQuery('#main').data('jsp'); if (jsp) jsp.reinitialise(); } catch (e) {}
+    }
+    find.oninput = filter;
+    find.onkeydown = function (e) { e = e || window.event; if (e.keyCode === 13 || e.key === 'Enter') { if (e.preventDefault) e.preventDefault(); return false; } };
+
+    /* "select all" must not reach rows the filter hides */
+    var stockAll = window.handle_checkboxes;
+    if (typeof stockAll === 'function') {
+      window.handle_checkboxes = function (box, name) {
+        stockAll(box, name);
+        if (name === 'checkbox') {
+          rows.forEach(function (r) { if (r.hidden && r.cb) r.cb.checked = false; });
+          buttons();
+        }
+      };
+    }
+
+    /* ---- per-row switch ---- */
+    function canAct() { return saved && master.checked && !busy; }
+    function paint() {
+      var act = canAct();
+      rows.forEach(function (r) {
+        if (!r.sw) return;
+        r.sw.className = 'os-sw' + (r.allowed ? '' : ' os-off');
+        r.sw.setAttribute('aria-checked', r.allowed ? 'true' : 'false');
+        r.sw.setAttribute('aria-label', (r.name || r.ip || r.mac) + ' ' + (r.allowed ? T.allow : T.blocked));
+        r.sw.disabled = !act || r.me;
+        r.sw.title = r.me ? T.lock : '';
+        r.lab.firstChild ? (r.lab.firstChild.nodeValue = label(r)) : r.lab.appendChild(doc.createTextNode(label(r)));
+      });
+      note.style.display = saved && master.checked ? 'none' : '';
+    }
+    function label(r) { return r.busy ? T.busy : (r.me ? T.me : (r.allowed ? T.allow : T.blocked)); }
+    function flip(r) {
+      if (!canAct() || r.me || !r.cb) return;
+      var block = r.allowed;
+      if (block && !window.confirm(T.ask.replace('%s', r.name || r.ip || r.mac))) return;
+      var btn = doc.getElementById(block ? 'block' : 'allow');
+      if (!btn) return;
+      rows.forEach(function (x) { if (x.cb) x.cb.checked = (x === r); });
+      var sent = false, keep = window.confirm;
+      function onSubmit() { sent = true; }
+      form.addEventListener('submit', onSubmit, false);
+      busy = true; r.busy = true; paint();
+      btn.disabled = false;
+      window.confirm = function () { return true; };
+      try { btn.click(); } finally { window.confirm = keep; form.removeEventListener('submit', onSubmit, false); }
+      if (!sent) { busy = false; r.busy = false; r.cb.checked = false; paint(); buttons(); }
+    }
+
+    /* ---- master switch: offer Apply right beside it ---- */
+    var pend = el('span', 'os-ac-pend'), go = el('button', 'os-ac-go', T.apply), undo = el('button', 'os-ac-undo', T.undo);
+    go.type = 'button'; undo.type = 'button';
+    pend.appendChild(el('span', '', T.pend)); pend.appendChild(go); pend.appendChild(undo);
+    master.parentNode.appendChild(pend);
+    var blockAll = doc.getElementById('block_all'), allowAll = doc.getElementById('allow_all');
+    function dirty() {
+      var nowAll = blockAll && blockAll.checked ? '0' : '1';
+      pend.className = 'os-ac-pend' + ((master.checked !== saved || nowAll !== savedAll) ? ' os-on' : '');
+      paint();
+    }
+    master.addEventListener('click', function () { setTimeout(dirty, 0); }, false);
+    [blockAll, allowAll].forEach(function (x) { if (x) x.addEventListener('click', function () { setTimeout(dirty, 0); }, false); });
+    go.onclick = function () { var a = doc.getElementById('apply'); if (a) a.click(); };
+    undo.onclick = function () {
+      master.checked = saved;
+      if (blockAll && allowAll) { blockAll.checked = savedAll === '0'; allowAll.checked = savedAll !== '0'; }
+      if (typeof window.handle_all_items === 'function') window.handle_all_items(master);
+      dirty();
+    };
+    form.addEventListener('reset', function () { setTimeout(function () { undo.onclick(); filter(); }, 0); }, false);
+
+    paint();
+    filter();
+  }
+  function later() { setTimeout(start, 0); }
+  if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', later, false); else later();
+})();
+</script>

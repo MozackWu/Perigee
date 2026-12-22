@@ -1,0 +1,237 @@
+<script>
+/* orbi-skin: attached devices page (DEV_device2.htm).
+   Adds to the stock page, replacing nothing and sending nothing:
+   - count tiles (connected, main network, guest network, blocked)
+   - filter chips by network and by band, each with a count, and a search box
+   - a network tag and a short band label in each row
+   - hides the "connected Orbi" column while every device hangs on the same
+     Orbi, and the status column while no device is blocked
+   The stock script fills and refreshes the rows every few seconds; this one
+   only reads what is in the table and shows or hides rows. It makes no request
+   of its own and never writes text it has read back as markup.
+   Texts are zh-TW, written as \u escapes so this file stays ASCII. */
+(function () {
+  var T = {
+    all: '\u5168\u90e8',
+    main: '\u4e3b\u7db2\u8def',
+    guest: '\u8a2a\u5ba2',
+    guestNet: '\u8a2a\u5ba2\u7db2\u8def',
+    iot: 'IoT',
+    iotNet: 'IoT \u7db2\u8def',
+    blocked: '\u5df2\u5c01\u9396',
+    wired: '\u6709\u7dda',
+    online: '\u9023\u7dda\u4e2d',
+    tagMain: '\u4e3b',
+    find: '\u641c\u5c0b\u540d\u7a31\u3001IP \u6216 MAC',
+    count: '\u986f\u793a %a \u53f0\uff0c\u5171 %b \u53f0',
+    wait: '\u8b80\u53d6\u4e2d\u2026',
+    none: '\u6c92\u6709\u7b26\u5408\u7684\u88dd\u7f6e',
+    auto: '\u6bcf %s \u79d2\u81ea\u52d5\u66f4\u65b0',
+    edit: '\u9ede\u88dd\u7f6e\u540d\u7a31\u53ef\u4fee\u6539'
+  };
+  var doc = document;
+  doc.documentElement.className += ' os-dv-js';
+  /* icon file name -> [tag colour, label, bands it counts for] */
+  var BAND = {
+    wiredconnection: ['w', T.wired, ['w']],
+    '24gconnection': ['24', '2.4GHz', ['24']],
+    '2g5gconnection': ['5', '2.4GHz + 5GHz', ['24', '5']],
+    '5gconnection': ['5', '5GHz', ['5']],
+    '5g6gconnection': ['6', '5GHz + 6GHz', ['5', '6']],
+    '6gconnection': ['6', '6GHz', ['6']]
+  };
+  function el(tag, cls, text) {
+    var e = doc.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.appendChild(doc.createTextNode(text));
+    return e;
+  }
+  function txt(node) { return node ? (node.textContent || '').replace(/\s+/g, ' ').replace(/^ | $/g, '') : ''; }
+  /* write only when it differs, so a pass over unchanged rows changes nothing */
+  function setText(node, s) {
+    if (!node.firstChild) node.appendChild(doc.createTextNode(s));
+    else if (node.firstChild.nodeValue !== s) node.firstChild.nodeValue = s;
+  }
+  function setClass(node, s) { if (node.className !== s) node.className = s; }
+  function flag(node, name, on) {
+    var c = ' ' + node.className + ' ', has = c.indexOf(' ' + name + ' ') >= 0;
+    if (on && !has) node.className = (node.className ? node.className + ' ' : '') + name;
+    else if (!on && has) node.className = c.replace(' ' + name + ' ', ' ').replace(/^ +| +$/g, '');
+  }
+  /* band from the stock text, for an icon this script does not know */
+  function guess(type) {
+    var b = [], t = type.toLowerCase();
+    if (/2\.4\s*g/.test(t)) b.push('24');
+    if (/(^|[^.0-9])5\s*g/.test(t)) b.push('5');
+    if (/(^|[^.0-9])6\s*g/.test(t)) b.push('6');
+    if (!b.length && /wired|\u6709\u7dda|\u6709\u7ebf/.test(t)) return ['w', T.wired, ['w']];
+    return [b.length ? b[b.length - 1] : 'x', '', b];
+  }
+
+  function start() {
+    var table = doc.getElementById('device_table');
+    var body = table && table.tBodies && table.tBodies[0];
+    if (!table || !body || table.getAttribute('data-os-dv')) return;
+    table.setAttribute('data-os-dv', '1');
+    var acl = window.isAccessControlMode === true;
+    var cur = '*', lastShown = -1, timer = null, mo = null, loaded = false;
+
+    /* ---- what goes above the table ---- */
+    var tiles = el('div', 'os-dv-tiles');
+    function tile(label, cls) {
+      var t = el('div', 'os-dv-tile' + (cls ? ' ' + cls : ''));
+      t.appendChild(el('span', 'os-dv-k', label));
+      var v = el('b', 'os-dv-v', '\u2013');
+      t.appendChild(v);
+      tiles.appendChild(t);
+      return { box: t, v: v };
+    }
+    var tAll = tile(T.online), tMain = tile(T.main), tGuest = tile(T.guestNet), tIot = tile(T.iotNet), tBad = tile(T.blocked, 'os-dv-bad');
+    var bar = el('div', 'os-ac-bar os-dv-bar'), chips = el('span', 'os-ac-chips');
+    var find = el('input', 'os-ac-q'), count = el('span', 'os-ac-count', T.wait), hint = el('span', 'os-dv-hint', '');
+    find.type = 'text';
+    find.setAttribute('placeholder', T.find);
+    find.setAttribute('aria-label', T.find);
+    find.setAttribute('autocomplete', 'off');
+    var secs = Math.round(Number(window.iDevicesStatusTimer) / 1000);
+    setText(hint, (secs > 0 && secs < 3600 ? T.auto.replace('%s', secs) + ' \u00b7 ' : '') + T.edit);
+    var foot = el('div', 'os-dv-foot');
+    foot.appendChild(count); foot.appendChild(hint);
+    bar.appendChild(chips); bar.appendChild(find);
+    var none = el('div', 'os-dv-none', T.none);
+    var host = table.parentNode;
+    host.insertBefore(tiles, table);
+    host.insertBefore(bar, table);
+    host.insertBefore(foot, table);
+    if (table.nextSibling) host.insertBefore(none, table.nextSibling); else host.appendChild(none);
+
+    var defs = [
+      ['*', T.all], ['n:main', T.main], ['n:guest', T.guest], ['n:iot', T.iot],
+      ['b:w', T.wired], ['b:24', '2.4GHz'], ['b:5', '5GHz'], ['b:6', '6GHz'], ['!', T.blocked]
+    ].map(function (d) {
+      var b = el('button', 'os-ac-chip', d[1]), n = el('b', '', '0');
+      b.type = 'button';
+      b.appendChild(n);
+      b.onclick = function () { cur = d[0]; sync(); };
+      chips.appendChild(b);
+      return { key: d[0], btn: b, n: n };
+    });
+    function hit(r, f) {
+      if (f === '*') return true;
+      if (f === '!') return r.blocked;
+      if (f.charAt(0) === 'n') return r.net === f.slice(2);
+      return r.bands.indexOf(f.slice(2)) >= 0;
+    }
+
+    /* ---- one device row, read from what the stock script put there ---- */
+    function read(tr) {
+      var ct = tr.querySelector('span[name=rule_conn_type]');
+      var img = tr.querySelector('img.conn_icon');
+      var st = tr.querySelector('[name=rule_status]');
+      var type = txt(ct);
+      var key = img ? (img.getAttribute('src') || '').split('?')[0].split('/').pop().replace(/\.[a-z]+$/i, '').toLowerCase() : '';
+      var band = BAND[key] || guess(type);
+      var low = type.toLowerCase();
+      var r = {
+        tr: tr, ct: ct, type: type,
+        net: /guest|\u8a2a\u5ba2|\u8bbf\u5ba2/.test(low) ? 'guest' : (/iot/.test(low) ? 'iot' : 'main'),
+        tone: band[0], label: band[1] || type, bands: band[2],
+        blocked: !!st && /(^| )acl_blocked( |$)/.test(st.className),
+        orbi: txt(tr.querySelector('span[name=rule_connected_orbi]')) + '|' + txt(tr.querySelector('span[name=rule_connected_orbi_mac]'))
+      };
+      r.text = (txt(tr.querySelector('span[name=rule_device_name]')) + ' ' + txt(tr.querySelector('span[name=rule_device_model]')) + ' ' +
+        txt(tr.querySelector('span[name=rule_ip]')) + ' ' + txt(tr.querySelector('span[name=rule_mac]')) + ' ' + type).toLowerCase();
+      return r;
+    }
+    /* the tag and the label live beside the stock text, which the style sheet hides */
+    function dress(r) {
+      if (!r.ct || !r.ct.parentNode) return;
+      var cell = r.ct.parentNode, net = null, lab = null, i, c;
+      for (i = 0; i < cell.childNodes.length; i++) {
+        c = cell.childNodes[i];
+        if (c.nodeType !== 1) continue;
+        if (/(^| )os-dv-net( |$)/.test(c.className)) net = c;
+        else if (/(^| )os-dv-band( |$)/.test(c.className)) lab = c;
+      }
+      if (!net) { net = el('span', 'os-dv-net', ''); cell.insertBefore(net, cell.firstChild); }
+      if (!lab) { lab = el('span', 'os-dv-band', ''); cell.appendChild(lab); }
+      setClass(net, 'os-dv-net os-n-' + r.net);
+      setText(net, r.net === 'guest' ? T.guest : (r.net === 'iot' ? T.iot : T.tagMain));
+      setClass(lab, 'os-dv-band os-ac-tag os-b-' + r.tone);
+      setText(lab, r.label);
+    }
+
+    function pass() {
+      var q = find.value.replace(/^\s+|\s+$/g, '').toLowerCase();
+      var rows = [], shown = 0, i, tr, r, ok, firstOrbi = null, oneOrbi = true, bad = 0;
+      var trs = body.rows || [];
+      for (i = 0; i < trs.length; i++) {
+        tr = trs[i];
+        if (tr.parentNode !== body) continue;
+        r = read(tr);
+        rows.push(r);
+        dress(r);
+        if (firstOrbi === null) firstOrbi = r.orbi; else if (r.orbi !== firstOrbi) oneOrbi = false;
+        if (r.blocked) bad++;
+      }
+      if (rows.length) loaded = true;
+      var n = { main: 0, guest: 0, iot: 0 };
+      rows.forEach(function (x) { n[x.net]++; });
+      /* IoT and "blocked" only show while there is something behind them;
+         when the chosen one goes away, the list falls back to "all" */
+      if ((cur === 'n:iot' && !n.iot) || (cur === '!' && !bad)) cur = '*';
+      defs.forEach(function (d) {
+        var c = rows.filter(function (x) { return hit(x, d.key); }).length;
+        setText(d.n, String(c));
+        var gone = (d.key === 'n:iot' && !n.iot) || (d.key === '!' && !bad);
+        setClass(d.btn, 'os-ac-chip' + (d.key === cur ? ' os-on' : '') + (gone ? ' os-dv-gone' : ''));
+      });
+      rows.forEach(function (x) {
+        ok = hit(x, cur) && (!q || x.text.indexOf(q) >= 0);
+        flag(x.tr, 'os-dv-hide', !ok);
+        if (ok) shown++;
+      });
+      setText(tAll.v, loaded ? String(rows.length) : '\u2013');
+      setText(tMain.v, loaded ? String(n.main) : '\u2013');
+      setText(tGuest.v, loaded ? String(n.guest) : '\u2013');
+      setText(tIot.v, String(n.iot));
+      setText(tBad.v, loaded ? String(bad) : '\u2013');
+      flag(tIot.box, 'os-dv-gone', !n.iot);
+      flag(tBad.box, 'os-dv-gone', !acl);
+      flag(tBad.box, 'os-dv-some', bad > 0);
+      var sat = doc.getElementById('satellite_table');
+      var sats = sat && sat.tBodies && sat.tBodies[0] ? sat.tBodies[0].rows.length : 0;
+      flag(table, 'os-dv-one', rows.length > 0 && oneOrbi && !sats);
+      flag(table, 'os-dv-nost', !bad);
+      flag(none, 'os-on', loaded && rows.length > 0 && !shown);
+      setText(count, loaded ? T.count.replace('%a', shown).replace('%b', rows.length) : T.wait);
+      if (shown !== lastShown) {
+        lastShown = shown;
+        try { var jsp = window.jQuery && window.jQuery('#main').data('jsp'); if (jsp) jsp.reinitialise(); } catch (e) {}
+      }
+    }
+    /* our own edits must not call us again: stop watching while we write */
+    function sync() {
+      if (timer) { clearTimeout(timer); timer = null; }
+      if (mo) mo.disconnect();
+      try { pass(); } finally {
+        if (mo) {
+          mo.observe(body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class', 'src'] });
+          var sat = doc.getElementById('satellite_table');
+          if (sat && sat.tBodies && sat.tBodies[0]) mo.observe(sat.tBodies[0], { childList: true });
+        }
+      }
+    }
+    function soon() { if (!timer) timer = setTimeout(sync, 80); }
+    find.oninput = sync;
+    find.onkeydown = function (e) { e = e || window.event; if (e.keyCode === 13 || e.key === 'Enter') { if (e.preventDefault) e.preventDefault(); return false; } };
+    if (typeof window.MutationObserver === 'function') mo = new window.MutationObserver(soon);
+    else setInterval(sync, 1500);
+    sync();
+    /* a list that is still empty after a while is taken as empty, not as loading */
+    setTimeout(function () { if (!loaded) { loaded = true; sync(); } }, 8000);
+  }
+  function later() { setTimeout(start, 0); }
+  if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', later, false); else later();
+})();
+</script>

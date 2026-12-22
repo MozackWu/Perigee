@@ -1,0 +1,57 @@
+<script>
+/* orbi-skin: quick change handed over from the ADVANCED home cards (WLG_wireless2.htm).
+   Does something only when the home page left a one-time note less than 20 s
+   ago, after the user confirmed there: it makes that one change in the stock
+   form and presses the stock Apply button, so the stock checks and the stock
+   request apply. The note is used once. When the stock flow comes back to
+   this page afterwards, the home page is opened again.
+   Texts are zh-TW, written as \u escapes so this file stays ASCII. */
+(function () {
+  var KEY = 'oskinQuick', NET = 'iot', HOME = 'ADVANCED_home2.htm';
+  var T = { busy: '\u5957\u7528\u4e2d\u2026', stay: '\u539f\u5ee0\u6aa2\u67e5\u6c92\u6709\u901a\u904e\uff0c\u8acb\u5728\u9019\u4e00\u9801\u4fee\u6b63\u5f8c\u6309\u5957\u7528' };
+  var raw = null, n = null;
+  try { raw = sessionStorage.getItem(KEY); if (raw) n = JSON.parse(raw); } catch (e) { return; }
+  if (!n) return;
+  function drop() { try { sessionStorage.removeItem(KEY); } catch (e) {} }
+  var age = new Date().getTime() - (n.t || 0);
+  if (n.net !== NET || age < 0) { drop(); return; }
+  if (n.stage === 'sent') {
+    drop();
+    /* back from the stock wait page: show the cards again */
+    if (age < 300000 && window.parent && typeof window.parent.loadPage2 === 'function') window.parent.loadPage2(HOME);
+    return;
+  }
+  if (n.stage !== 'go' || age > 20000) { drop(); return; }
+  drop();                                   /* one use, whatever happens next */
+  function note(text) {
+    var d = document.getElementById('os_qn_veil');
+    if (!d) { d = document.createElement('div'); d.id = 'os_qn_veil'; d.className = 'os-qn-veil'; (document.body || document.documentElement).appendChild(d); }
+    d.textContent = text;
+    return d;
+  }
+  function run() {
+    var f = document.getElementById('target'), b = document.getElementById('apply');
+    if (!f || !b) return;
+    var box, txt;
+    if (NET === 'guest') { box = f.enable_bssid; txt = f.ssid; } else { box = f.enable_iot; txt = f.ssid_iot; }
+    if (n.op === 'enable' && box && box.type === 'checkbox' && typeof n.value === 'boolean') {
+      if (box.checked === n.value) return;
+      box.checked = n.value;
+    } else if (n.op === 'rename' && txt && typeof n.value === 'string' && n.value.length >= 1 && n.value.length <= 32) {
+      if (txt.value === n.value) return;
+      txt.value = n.value;
+    } else return;
+    var veil = note(T.busy), sent = false;
+    /* runs after the stock submit handler: did the stock checks let it through? */
+    f.addEventListener('submit', function (ev) {
+      if (ev.defaultPrevented) { if (veil.parentNode) veil.parentNode.removeChild(veil); return; }
+      sent = true;
+      try { sessionStorage.setItem(KEY, JSON.stringify({ net: NET, stage: 'sent', t: new Date().getTime() })); } catch (e) {}
+    });
+    b.click();
+    if (!sent && veil.parentNode) veil.parentNode.removeChild(veil);
+  }
+  /* after the stock page has filled its form and taken its own snapshot of it */
+  window.addEventListener('load', function () { setTimeout(run, 400); });
+})();
+</script>

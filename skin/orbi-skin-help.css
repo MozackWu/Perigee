@@ -1,0 +1,11 @@
+/* orbi-skin (help pages) - light theme for the built-in help text shown in the
+   help bar. Appended to css/help.css. */
+body{background-color:#f7f8fa!important;color:#344054!important;font-family:"Segoe UI","Microsoft JhengHei UI","Microsoft JhengHei","PingFang TC","Noto Sans TC",system-ui,Arial,sans-serif!important}
+p,li,ul{color:#344054;line-height:1.55}
+h1{color:#18212f!important;font-size:14px!important}
+h2{color:#18212f!important;font-size:14px!important}
+font,b{color:#1d4ed8!important}
+b#italic{color:#667085!important}
+.jspVerticalBar,.jspHorizontalBar,.jspTrack{background:transparent!important}
+.jspDrag{background:#c7ced9!important;border-radius:6px}
+.jspArrow{background:transparent!important}
